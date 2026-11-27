@@ -47,6 +47,11 @@ export interface Brand {
    * Si está vacío/undefined se usan todos los estándar.
    */
   paymentMethodIds?: PaymentMethod[];
+  /**
+   * Lista personalizada de formas de pago (nombre, ícono, alias).
+   * Permite agregar o quitar formas de pago a gusto (incluyendo Advance).
+   */
+  paymentMethods?: BrandPaymentMethod[];
   /** Chat/grupo de Telegram para avisos (plan Pro+) */
   telegramChatId?: string;
   /** Si false, no se envían avisos aunque haya chatId */
@@ -55,7 +60,14 @@ export interface Brand {
   updatedAt?: Date;
 }
 
-export type PaymentMethod =
+export interface BrandPaymentMethod {
+  value: PaymentMethod;
+  label: string;
+  icon?: string;
+  alias?: string;
+}
+
+export type BuiltinPaymentMethod =
   | 'transferencia_feli'
   | 'transferencia_mateo'
   | 'transferencia_paula'
@@ -65,6 +77,8 @@ export type PaymentMethod =
   | 'qr'
   | 'transferencia'
   | 'mercado_pago';
+
+export type PaymentMethod = BuiltinPaymentMethod | (string & {});
 
 export interface UserProfile {
   uid: string;

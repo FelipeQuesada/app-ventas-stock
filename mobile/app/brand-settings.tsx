@@ -10,10 +10,13 @@ import {
 import { Redirect, Stack } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import {
+  ADVANCE_PAYMENT_METHODS,
   DEFAULT_BRAND_ID,
   PLAN_DEFINITIONS,
   STANDARD_PAYMENT_METHODS,
-  type PaymentMethod,
+  getPaymentMethodsForBrand,
+  slugifyPaymentMethodId,
+  type PaymentMethodOption,
 } from '@advance-coat/shared';
 import { useAuth } from '@/context/AuthContext';
 import { useBrand } from '@/context/BrandContext';
@@ -29,8 +32,6 @@ import {
 import { showAlert } from '@/utils/alert';
 import { colors, radius, spacing, typography } from '@/constants/theme';
 
-const DEFAULT_PRO_PAYMENTS: PaymentMethod[] = STANDARD_PAYMENT_METHODS.map((pm) => pm.value);
-
 export default function BrandSettingsScreen() {
   const { user } = useAuth();
   const { brand, isBrandAdmin, limits, refreshBrand } = useBrand();
@@ -38,7 +39,9 @@ export default function BrandSettingsScreen() {
   const [whatsapp, setWhatsapp] = useState('');
   const [phone, setPhone] = useState('');
   const [inviteCode, setInviteCode] = useState('');
-  const [paymentMethodIds, setPaymentMethodIds] = useState<PaymentMethod[]>(DEFAULT_PRO_PAYMENTS);
+  const [paymentMethods, setPaymentMethods] = useState<PaymentMethodOption[]>([]);
+  const [newPaymentLabel, setNewPaymentLabel] = useState('');
+  const [newPaymentAlias, setNewPaymentAlias] = useState('');
   const [telegramChatId, setTelegramChatId] = useState('');
   const [telegramEnabled, setTelegramEnabled] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -49,11 +52,27 @@ export default function BrandSettingsScreen() {
     setWhatsapp(brand.whatsapp ?? brand.phone ?? '');
     setPhone(brand.phone ?? '');
     setInviteCode(brand.inviteCode ?? '');
-    const saved = brand.paymentMethodIds?.filter(Boolean) ?? [];
-    setPaymentMethodIds(saved.length > 0 ? saved : DEFAULT_PRO_PAYMENTS);
+    setPaymentMethods(
+      getPaymentMethodsForBrand({
+        brandId: brand.id,
+        planId: brand.planId,
+        enabledMethodIds: brand.paymentMethodIds,
+        customMethods: brand.paymentMethods,
+      })
+    );
     setTelegramChatId(brand.telegramChatId ?? '');
     setTelegramEnabled(brand.telegramEnabled !== false);
-  }, [brand?.id, brand?.name, brand?.whatsapp, brand?.phone, brand?.inviteCode, brand?.paymentMethodIds, brand?.telegramChatId, brand?.telegramEnabled]);
+  }, [
+    brand?.id,
+    brand?.name,
+    brand?.whatsapp,
+    brand?.phone,
+    brand?.inviteCode,
+    brand?.paymentMethodIds,
+    brand?.paymentMethods,
+    brand?.telegramChatId,
+    brand?.telegramEnabled,
+  ]);
 
   useEffect(() => {
     if (!brand?.id || brand.inviteCode) return;
@@ -75,14 +94,38 @@ export default function BrandSettingsScreen() {
 
   const isAdvance = brand.id === DEFAULT_BRAND_ID;
   const plan = PLAN_DEFINITIONS[brand.planId] ?? PLAN_DEFINITIONS.starter;
-  const canConfigurePayments = limits.multiPayment && !isAdvance;
+  const canConfigurePayments = isAdvance || limits.multiPayment;
   const canConfigureTelegram = limits.telegram;
 
-  const togglePayment = (method: PaymentMethod) => {
-    if (method === 'transferencia') return;
-    setPaymentMethodIds((prev) =>
-      prev.includes(method) ? prev.filter((m) => m !== method) : [...prev, method]
+  const handleAddPaymentMethod = () => {
+    const label = newPaymentLabel.trim();
+    if (!label) {
+      showAlert('Error', 'Ingresá un nombre para la forma de pago');
+      return;
+    }
+    const value = slugifyPaymentMethodId(
+      label,
+      paymentMethods.map((m) => m.value)
     );
+    const alias = newPaymentAlias.trim();
+    const item: PaymentMethodOption = alias
+      ? { value, label, icon: 'account-balance', alias }
+      : { value, label, icon: 'account-balance' };
+    setPaymentMethods((prev) => [...prev, item]);
+    setNewPaymentLabel('');
+    setNewPaymentAlias('');
+  };
+
+  const handleRemovePaymentMethod = (value: string) => {
+    if (paymentMethods.length <= 1) {
+      showAlert('Atención', 'Tiene que quedar al menos una forma de pago activa');
+      return;
+    }
+    setPaymentMethods((prev) => prev.filter((m) => m.value !== value));
+  };
+
+  const handleRestoreDefaultPayments = () => {
+    setPaymentMethods(isAdvance ? [...ADVANCE_PAYMENT_METHODS] : [...STANDARD_PAYMENT_METHODS]);
   };
 
   const handleSaveBrand = async () => {
@@ -107,13 +150,15 @@ export default function BrandSettingsScreen() {
   };
 
   const handleSavePayments = async () => {
-    if (!brand) return;
+    if (!brand || paymentMethods.length === 0) return;
     setSaving(true);
     try {
-      const next = Array.from(new Set<PaymentMethod>(['transferencia', ...paymentMethodIds]));
-      await updateBrand(brand.id, { paymentMethodIds: next });
+      await updateBrand(brand.id, {
+        paymentMethods,
+        paymentMethodIds: paymentMethods.map((m) => m.value),
+      });
       await refreshBrand();
-      showAlert('Listo', 'Medios de pago guardados');
+      showAlert('Listo', 'Formas de pago guardadas');
     } catch (error) {
       showAlert('Error', error instanceof Error ? error.message : 'No se pudo guardar');
     } finally {
@@ -197,35 +242,62 @@ export default function BrandSettingsScreen() {
 
         {canConfigurePayments ? (
           <Card style={styles.card}>
-            <Text style={styles.title}>Medios de pago</Text>
+            <Text style={styles.title}>Formas de pago</Text>
             <Text style={styles.hint}>
-              Elegí qué métodos aparecen al cobrar. Transferencia siempre queda activo.
+              Agregá o quitá las formas de pago que aparecen al cobrar.
             </Text>
-            {STANDARD_PAYMENT_METHODS.map((pm) => {
-              const locked = pm.value === 'transferencia';
-              const checked = paymentMethodIds.includes(pm.value) || locked;
-              return (
+            {paymentMethods.map((pm) => (
+              <View key={pm.value} style={styles.checkRow}>
+                <View style={{ flex: 1, paddingRight: 8 }}>
+                  <Text style={styles.checkLabel}>{pm.label}</Text>
+                  {pm.alias ? <Text style={styles.hint}>Alias: {pm.alias}</Text> : null}
+                </View>
                 <Pressable
-                  key={pm.value}
-                  style={styles.checkRow}
-                  onPress={() => (!locked ? togglePayment(pm.value) : undefined)}
+                  onPress={() => handleRemovePaymentMethod(pm.value)}
+                  disabled={saving || paymentMethods.length <= 1}
+                  style={{ paddingHorizontal: 8, paddingVertical: 4 }}
                 >
-                  <Text style={styles.checkLabel}>
-                    {pm.label}
-                    {locked ? ' (siempre)' : ''}
+                  <Text
+                    style={{
+                      color: paymentMethods.length <= 1 ? colors.textSecondary : '#dc2626',
+                      fontWeight: '600',
+                    }}
+                  >
+                    Quitar
                   </Text>
-                  <Switch
-                    value={checked}
-                    disabled={locked || saving}
-                    onValueChange={() => togglePayment(pm.value)}
-                  />
                 </Pressable>
-              );
-            })}
+              </View>
+            ))}
+            <Input
+              label="Nueva forma de pago"
+              value={newPaymentLabel}
+              onChangeText={setNewPaymentLabel}
+              placeholder="Ej: Transferencia Joaco, Cuenta DNI…"
+            />
+            <Input
+              label="Alias / CBU (opcional)"
+              value={newPaymentAlias}
+              onChangeText={setNewPaymentAlias}
+              placeholder="Ej: advance.mp"
+            />
             <Button
-              title="Guardar medios de pago"
+              title="Agregar a la lista"
+              variant="outline"
+              size="sm"
+              onPress={handleAddPaymentMethod}
+              disabled={saving}
+            />
+            <Button
+              title="Guardar formas de pago"
               onPress={() => void handleSavePayments()}
               loading={saving}
+            />
+            <Button
+              title="Restaurar predeterminados"
+              variant="outline"
+              size="sm"
+              onPress={handleRestoreDefaultPayments}
+              disabled={saving}
             />
           </Card>
         ) : null}

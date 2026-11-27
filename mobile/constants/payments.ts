@@ -3,6 +3,8 @@ export {
   ADVANCE_PAYMENT_METHODS,
   STANDARD_PAYMENT_METHODS,
   FREE_PAYMENT_METHODS,
+  slugifyPaymentMethodId,
+  normalizeBrandPaymentMethods,
   getPaymentMethodsForBrand,
   getPaymentMethodLabel,
   getPaymentMethodAlias,

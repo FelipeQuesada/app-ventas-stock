@@ -1,4 +1,4 @@
-import type { PaymentMethod, Sale, SalePaymentSplit } from '../types/index';
+import type { BrandPaymentMethod, PaymentMethod, Sale, SalePaymentSplit } from '../types/index';
 import { formatCurrency } from '../utils/format';
 import { getPlanLimits } from './plans';
 import { isAdvanceBrand } from './sellers';
@@ -49,34 +49,99 @@ const LEGACY_LABELS: Record<string, string> = {
   mercado_pago: 'Mercado Pago',
 };
 
-export function getPaymentMethodLabel(method: string, storedLabel?: string): string {
+export function slugifyPaymentMethodId(label: string, existingIds: string[] = []): string {
+  const base =
+    label
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 40) || 'pago';
+  const taken = new Set(existingIds.map((id) => id.toLowerCase()));
+  if (!taken.has(base)) return base;
+  let idx = 2;
+  while (taken.has(`${base}_${idx}`)) idx += 1;
+  return `${base}_${idx}`;
+}
+
+export function normalizeBrandPaymentMethods(
+  list: BrandPaymentMethod[] | null | undefined
+): PaymentMethodOption[] {
+  if (!Array.isArray(list) || list.length === 0) return [];
+  const seen = new Set<string>();
+  const out: PaymentMethodOption[] = [];
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const value = String(item.value ?? '').trim();
+    const label = String(item.label ?? '').trim();
+    if (!value || !label || seen.has(value)) continue;
+    seen.add(value);
+    const known = ALL_PAYMENT_METHODS.find((pm) => pm.value === value);
+    const icon =
+      typeof item.icon === 'string' && item.icon.trim()
+        ? item.icon.trim()
+        : (known?.icon ?? 'account-balance');
+    const alias =
+      typeof item.alias === 'string' && item.alias.trim() ? item.alias.trim() : undefined;
+    out.push(alias ? { value, label, icon, alias } : { value, label, icon });
+  }
+  return out;
+}
+
+export function getPaymentMethodLabel(
+  method: string,
+  storedLabel?: string,
+  customMethods?: BrandPaymentMethod[] | null
+): string {
   if (storedLabel) return storedLabel;
+  if (customMethods?.length) {
+    const custom = customMethods.find((pm) => pm.value === method);
+    if (custom?.label) return custom.label;
+  }
   const found = ALL_PAYMENT_METHODS.find((pm) => pm.value === method);
   if (found) return found.label;
   return LEGACY_LABELS[method] ?? method;
 }
 
-export function getPaymentMethodAlias(method: PaymentMethod | null | undefined): string | null {
+export function getPaymentMethodAlias(
+  method: PaymentMethod | null | undefined,
+  customMethods?: BrandPaymentMethod[] | null
+): string | null {
   if (!method) return null;
+  if (customMethods?.length) {
+    const custom = customMethods.find((pm) => pm.value === method);
+    if (custom) return custom.alias?.trim() || null;
+  }
   return ALL_PAYMENT_METHODS.find((pm) => pm.value === method)?.alias ?? null;
 }
 
 /**
  * Métodos de pago visibles para la marca.
- * - Advance: catálogo nominado histórico
- * - Gratis: solo Transferencia
- * - Pro+: estándar (o subset guardado en brand.paymentMethodIds)
+ * - Si la marca guardó `paymentMethods` personalizados (Advance o Pro+), se usa esa lista.
+ * - Advance sin lista personalizada: catálogo nominado histórico.
+ * - Gratis: solo Transferencia.
+ * - Pro+: estándar (o subset guardado en brand.paymentMethodIds).
  */
 export function getPaymentMethodsForBrand(input: {
   brandId?: string | null;
   planId?: string | null;
   enabledMethodIds?: PaymentMethod[] | null;
+  customMethods?: BrandPaymentMethod[] | null;
 }): PaymentMethodOption[] {
-  if (isAdvanceBrand(input.brandId)) {
+  const advance = isAdvanceBrand(input.brandId);
+  const limits = getPlanLimits(input.planId ?? undefined);
+  const custom = normalizeBrandPaymentMethods(input.customMethods);
+
+  if (custom.length > 0 && (advance || limits.multiPayment)) {
+    return custom;
+  }
+
+  if (advance) {
     return ADVANCE_PAYMENT_METHODS;
   }
 
-  const limits = getPlanLimits(input.planId ?? undefined);
   if (!limits.multiPayment) {
     return FREE_PAYMENT_METHODS;
   }
@@ -147,7 +212,8 @@ export function isInvoiceEligibleMethod(method: PaymentMethod | null | undefined
 export function buildSalePaymentData(
   methods: PaymentMethod[],
   amounts: number[] | undefined,
-  _total: number
+  _total: number,
+  customMethods?: BrandPaymentMethod[] | null
 ): {
   paymentMethod: PaymentMethod;
   paymentMethodLabel: string;
@@ -157,14 +223,14 @@ export function buildSalePaymentData(
     const method = methods[0];
     return {
       paymentMethod: method,
-      paymentMethodLabel: getPaymentMethodLabel(method),
+      paymentMethodLabel: getPaymentMethodLabel(method, undefined, customMethods),
     };
   }
 
   const splits: SalePaymentSplit[] = methods.map((method, i) => ({
     method,
     amount: amounts![i],
-    paymentMethodLabel: getPaymentMethodLabel(method),
+    paymentMethodLabel: getPaymentMethodLabel(method, undefined, customMethods),
   }));
 
   return {

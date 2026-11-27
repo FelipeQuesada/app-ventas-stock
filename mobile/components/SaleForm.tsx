@@ -86,8 +86,9 @@ export function SaleForm({ mode, saleId }: SaleFormProps) {
         brandId: brand?.id,
         planId: brand?.planId,
         enabledMethodIds: brand?.paymentMethodIds,
+        customMethods: brand?.paymentMethods,
       }),
-    [brand?.id, brand?.planId, brand?.paymentMethodIds]
+    [brand?.id, brand?.planId, brand?.paymentMethodIds, brand?.paymentMethods]
   );
   const canDualPayment = limits.multiPayment && paymentMethods.length > 1;
 
@@ -595,7 +596,7 @@ export function SaleForm({ mode, saleId }: SaleFormProps) {
             (method) => parseFloat((splitAmounts[method] ?? '0').replace(',', '.')) || 0
           )
         : undefined;
-    const payment = buildSalePaymentData(selectedPayments, amounts, total);
+    const payment = buildSalePaymentData(selectedPayments, amounts, total, paymentMethods);
 
     return {
     date,
@@ -1044,11 +1045,13 @@ export function SaleForm({ mode, saleId }: SaleFormProps) {
       />
 
       {selectedPayments.map((method) => {
-        const alias = getPaymentMethodAlias(method);
+        const alias = getPaymentMethodAlias(method, paymentMethods);
         if (!alias) return null;
         return (
           <View key={method} style={styles.aliasCard}>
-            <Text style={styles.aliasLabel}>Alias {getPaymentMethodLabel(method)}</Text>
+            <Text style={styles.aliasLabel}>
+              Alias {getPaymentMethodLabel(method, undefined, paymentMethods)}
+            </Text>
             <Text style={styles.aliasValue} selectable>
               {alias}
             </Text>

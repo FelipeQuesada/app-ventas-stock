@@ -57,8 +57,9 @@ export default function SalesListScreen() {
         brandId: brand?.id,
         planId: brand?.planId,
         enabledMethodIds: brand?.paymentMethodIds,
+        customMethods: brand?.paymentMethods,
       }),
-    [brand?.id, brand?.planId, brand?.paymentMethodIds]
+    [brand?.id, brand?.planId, brand?.paymentMethodIds, brand?.paymentMethods]
   );
   const [sales, setSales] = useState<Sale[]>([]);
   const [products, setProducts] = useState<Product[]>([]);

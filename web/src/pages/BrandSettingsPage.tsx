@@ -5,8 +5,6 @@ import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import {
   DEFAULT_BRAND_ID,
   PLAN_DEFINITIONS,
-  STANDARD_PAYMENT_METHODS,
-  type PaymentMethod,
 } from '@advance-coat/shared';
 import { useAuth } from '../context/AuthContext';
 import { useBrand } from '../context/BrandContext';
@@ -17,9 +15,9 @@ import {
 } from '../services/brands';
 import { storage } from '../lib/firebase';
 import { ImageDropzone } from '../components/ImageDropzone';
+import { PaymentMethodsEditor } from '../components/PaymentMethodsEditor';
 
 const ADVANCE_LOGO_PATH = '/logo-advance.png';
-const DEFAULT_PRO_PAYMENTS: PaymentMethod[] = STANDARD_PAYMENT_METHODS.map((pm) => pm.value);
 
 export function BrandSettingsPage() {
   const { user } = useAuth();
@@ -28,7 +26,6 @@ export function BrandSettingsPage() {
   const [phone, setPhone] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
   const [inviteCode, setInviteCode] = useState('');
-  const [paymentMethodIds, setPaymentMethodIds] = useState<PaymentMethod[]>(DEFAULT_PRO_PAYMENTS);
   const [telegramChatId, setTelegramChatId] = useState('');
   const [telegramEnabled, setTelegramEnabled] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -41,8 +38,6 @@ export function BrandSettingsPage() {
     setPhone(brand.phone ?? '');
     setWhatsapp(brand.whatsapp ?? brand.phone ?? '');
     setInviteCode(brand.inviteCode ?? '');
-    const saved = brand.paymentMethodIds?.filter(Boolean) ?? [];
-    setPaymentMethodIds(saved.length > 0 ? saved : DEFAULT_PRO_PAYMENTS);
     setTelegramChatId(brand.telegramChatId ?? '');
     setTelegramEnabled(brand.telegramEnabled !== false);
   }, [
@@ -51,7 +46,6 @@ export function BrandSettingsPage() {
     brand?.phone,
     brand?.whatsapp,
     brand?.inviteCode,
-    brand?.paymentMethodIds,
     brand?.telegramChatId,
     brand?.telegramEnabled,
   ]);
@@ -162,38 +156,8 @@ export function BrandSettingsPage() {
   }
 
   const plan = PLAN_DEFINITIONS[brand.planId] ?? PLAN_DEFINITIONS.starter;
-  const canConfigurePayments = !isAdvance && limits.multiPayment;
+  const canConfigurePayments = isAdvance || limits.multiPayment;
   const canConfigureTelegram = limits.telegram;
-
-  function togglePaymentMethod(method: PaymentMethod) {
-    if (method === 'transferencia') return;
-    setPaymentMethodIds((current) => {
-      if (current.includes(method)) {
-        return current.filter((id) => id !== method);
-      }
-      return [...current, method];
-    });
-  }
-
-  async function handleSavePayments() {
-    if (!brand || !canConfigurePayments) return;
-    setSaving(true);
-    setError('');
-    setMessage('');
-    try {
-      const next = Array.from(
-        new Set<PaymentMethod>(['transferencia', ...paymentMethodIds.filter((id) => id !== 'transferencia')])
-      );
-      await updateBrand(brand.id, { paymentMethodIds: next });
-      setPaymentMethodIds(next);
-      await refreshBrand();
-      setMessage('Medios de pago actualizados.');
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setSaving(false);
-    }
-  }
 
   async function handleSaveTelegram() {
     if (!brand || !canConfigureTelegram) return;
@@ -284,60 +248,11 @@ export function BrandSettingsPage() {
         </form>
       </div>
 
-      {canConfigurePayments ? (
-        <div className="card" style={{ marginBottom: 20 }}>
-          <h3 className="card-title">Medios de pago</h3>
-          <p className="muted" style={{ marginTop: 0 }}>
-            En el plan gratis solo aparece Transferencia. Acá elegís qué otros medios mostrás al
-            cobrar.
-          </p>
-          <div style={{ display: 'grid', gap: 10, marginTop: 12 }}>
-            {STANDARD_PAYMENT_METHODS.map((pm) => {
-              const checked = paymentMethodIds.includes(pm.value);
-              const locked = pm.value === 'transferencia';
-              return (
-                <label
-                  key={pm.value}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 10,
-                    opacity: locked ? 0.85 : 1,
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked || locked}
-                    disabled={locked || saving}
-                    onChange={() => togglePaymentMethod(pm.value)}
-                  />
-                  <span>
-                    {pm.label}
-                    {locked ? ' (siempre activo)' : ''}
-                  </span>
-                </label>
-              );
-            })}
-          </div>
-          <button
-            type="button"
-            className="btn btn-primary"
-            style={{ marginTop: 16 }}
-            disabled={saving}
-            onClick={() => void handleSavePayments()}
-          >
-            {saving ? 'Guardando…' : 'Guardar medios de pago'}
-          </button>
-        </div>
-      ) : !isAdvance ? (
-        <div className="card" style={{ marginBottom: 20 }}>
-          <h3 className="card-title">Medios de pago</h3>
-          <p className="muted" style={{ marginTop: 0 }}>
-            En el plan Inicio solo está disponible <strong>Transferencia</strong>. Pasá a Pro para
-            habilitar efectivo, débito, crédito, QR y Mercado Pago.
-          </p>
-        </div>
-      ) : null}
+      <PaymentMethodsEditor
+        brand={brand}
+        canConfigure={canConfigurePayments}
+        onSaved={refreshBrand}
+      />
 
       {canConfigureTelegram ? (
         <div className="card" style={{ marginBottom: 20 }}>

@@ -2,7 +2,7 @@ export type BrandRole = 'owner' | 'admin' | 'employee';
 export type PlatformRole = 'super_admin';
 export type UserRole = BrandRole | PlatformRole;
 
-export type PaymentMethod =
+export type BuiltinPaymentMethod =
   | 'transferencia_feli'
   | 'transferencia_mateo'
   | 'transferencia_paula'
@@ -12,6 +12,8 @@ export type PaymentMethod =
   | 'qr'
   | 'transferencia'
   | 'mercado_pago';
+
+export type PaymentMethod = BuiltinPaymentMethod | (string & {});
 
 export interface UserProfile {
   uid: string;

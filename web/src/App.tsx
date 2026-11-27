@@ -27,6 +27,7 @@ import { ProfilePage } from './pages/ProfilePage';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 import { AdminInvoicesPage } from './pages/admin/AdminInvoicesPage';
+import { AdminPaymentsPage } from './pages/admin/AdminPaymentsPage';
 import { PlatformBrandsPage } from './pages/platform/PlatformBrandsPage';
 import { BrandSettingsPage } from './pages/BrandSettingsPage';
 import { PresupuestoPage } from './pages/PresupuestoPage';
@@ -57,6 +58,7 @@ export default function App() {
               <Route element={<AdminGate />}>
                 <Route path="/admin" element={<AdminDashboardPage />} />
                 <Route path="/admin/invoices" element={<AdminInvoicesPage />} />
+                <Route path="/admin/payments" element={<AdminPaymentsPage />} />
                 <Route path="/admin/users" element={<AdminUsersPage />} />
               </Route>
 

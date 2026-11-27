@@ -12,11 +12,12 @@ import {
   writeBatch,
   limit,
 } from 'firebase/firestore';
-import type { Brand, BrandStatus, PlanId } from '@advance-coat/shared';
+import type { Brand, BrandPaymentMethod, BrandStatus, PlanId } from '@advance-coat/shared';
 import {
   DEFAULT_BRAND_ID,
   PLAN_DEFINITIONS,
   generateInviteCode,
+  normalizeBrandPaymentMethods,
   normalizeInviteCode,
 } from '@advance-coat/shared';
 import { db } from '@/lib/firebase';
@@ -50,6 +51,9 @@ function mapBrand(id: string, data: Record<string, unknown>): Brand {
       : undefined,
     paymentMethodIds: Array.isArray(data.paymentMethodIds)
       ? (data.paymentMethodIds as Brand['paymentMethodIds'])
+      : undefined,
+    paymentMethods: Array.isArray(data.paymentMethods)
+      ? normalizeBrandPaymentMethods(data.paymentMethods as BrandPaymentMethod[])
       : undefined,
     telegramChatId:
       typeof data.telegramChatId === 'string' && data.telegramChatId.trim()
@@ -177,6 +181,7 @@ export async function updateBrand(
     sellingStatus: string | null;
     salesChannels: string[] | null;
     paymentMethodIds: Brand['paymentMethodIds'] | null;
+    paymentMethods: BrandPaymentMethod[] | null;
     telegramChatId: string | null;
     telegramEnabled: boolean;
     planExpiresAt: Date | null;
@@ -196,6 +201,20 @@ export async function updateBrand(
   if (data.sellingStatus !== undefined) payload.sellingStatus = data.sellingStatus;
   if (data.salesChannels !== undefined) payload.salesChannels = data.salesChannels;
   if (data.paymentMethodIds !== undefined) payload.paymentMethodIds = data.paymentMethodIds;
+  if (data.paymentMethods !== undefined) {
+    payload.paymentMethods =
+      data.paymentMethods === null
+        ? null
+        : normalizeBrandPaymentMethods(data.paymentMethods).map((pm) => {
+            const entry: Record<string, string> = {
+              value: pm.value,
+              label: pm.label,
+              icon: pm.icon,
+            };
+            if (pm.alias) entry.alias = pm.alias;
+            return entry;
+          });
+  }
   if (data.telegramChatId !== undefined) payload.telegramChatId = data.telegramChatId;
   if (data.telegramEnabled !== undefined) payload.telegramEnabled = data.telegramEnabled;
   if (data.planExpiresAt !== undefined) payload.planExpiresAt = data.planExpiresAt;

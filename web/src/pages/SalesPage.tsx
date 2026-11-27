@@ -117,8 +117,9 @@ export function SalesPage() {
         brandId: brand?.id,
         planId: brand?.planId,
         enabledMethodIds: brand?.paymentMethodIds,
+        customMethods: brand?.paymentMethods,
       }),
-    [brand?.id, brand?.planId, brand?.paymentMethodIds]
+    [brand?.id, brand?.planId, brand?.paymentMethodIds, brand?.paymentMethods]
   );
   const canDualPayment = limits.multiPayment && paymentMethods.length > 1;
 
@@ -418,10 +419,14 @@ export function SalesPage() {
         : undefined;
     const payment =
       selectedPayments.length > 0
-        ? buildSalePaymentData(selectedPayments, amounts, total)
+        ? buildSalePaymentData(selectedPayments, amounts, total, paymentMethods)
         : {
-            paymentMethod: 'efectivo' as PaymentMethod,
-            paymentMethodLabel: getPaymentMethodLabel('efectivo'),
+            paymentMethod: (paymentMethods[0]?.value ?? 'efectivo') as PaymentMethod,
+            paymentMethodLabel: getPaymentMethodLabel(
+              paymentMethods[0]?.value ?? 'efectivo',
+              undefined,
+              paymentMethods
+            ),
           };
     return {
       date: buildSaleDateFromPicker(saleDate, {
@@ -496,7 +501,7 @@ export function SalesPage() {
       : 'Registrar venta';
 
   const selectedAliases = selectedPayments
-    .map((method) => ({ method, alias: getPaymentMethodAlias(method) }))
+    .map((method) => ({ method, alias: getPaymentMethodAlias(method, paymentMethods) }))
     .filter((entry) => entry.alias);
 
   return (
@@ -1025,7 +1030,7 @@ export function SalesPage() {
       ) : null}
       {selectedAliases.map(({ method, alias }) => (
         <div className="sale-alias-card" key={method}>
-          <span className="muted">Alias {getPaymentMethodLabel(method)}</span>
+          <span className="muted">Alias {getPaymentMethodLabel(method, undefined, paymentMethods)}</span>
           <strong>{alias}</strong>
         </div>
       ))}
