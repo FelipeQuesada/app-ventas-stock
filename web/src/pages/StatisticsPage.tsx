@@ -104,7 +104,7 @@ function RankRow({
 
 export function StatisticsPage() {
   const { profile } = useAuth();
-  const { limits } = useBrand();
+  const { limits, brand, loading: brandLoading } = useBrand();
   const [sales, setSales] = useState<Sale[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -119,7 +119,9 @@ export function StatisticsPage() {
   }));
 
   useEffect(() => {
+    if (brandLoading) return;
     let cancelled = false;
+    setLoading(true);
     (async () => {
       try {
         const [s, p] = await Promise.all([getSales(), getProducts()]);
@@ -127,6 +129,8 @@ export function StatisticsPage() {
           setSales(s);
           setProducts(p);
         }
+      } catch (err) {
+        console.error('Error cargando estadísticas:', err);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -134,7 +138,7 @@ export function StatisticsPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [brand?.id, brandLoading]);
 
   const filtered = useMemo(
     () => sales.filter((sale) => isDateInRange(sale.date, period.range)),

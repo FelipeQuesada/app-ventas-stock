@@ -196,7 +196,7 @@ service cloud.firestore {
     }
 
     match /products/{productId} {
-      allow get: if sameBrandGet(resource.data);
+      allow get: if (isAuthenticated() && resource == null) || sameBrandGet(resource.data);
       allow list: if sameBrandList(resource.data);
       allow create: if brandWriteOk();
       allow update: if sameBrand(resource.data)
@@ -205,7 +205,7 @@ service cloud.firestore {
     }
 
     match /sales/{saleId} {
-      allow get: if sameBrandGet(resource.data);
+      allow get: if (isAuthenticated() && resource == null) || sameBrandGet(resource.data);
       allow list: if sameBrandList(resource.data);
       allow create: if brandWriteOk();
       allow update: if sameBrand(resource.data) && brandWriteOk();
@@ -213,7 +213,7 @@ service cloud.firestore {
     }
 
     match /saleDrafts/{draftId} {
-      allow get: if sameBrandGet(resource.data);
+      allow get: if (isAuthenticated() && resource == null) || sameBrandGet(resource.data);
       allow list: if sameBrandList(resource.data);
       allow delete: if sameBrand(resource.data) && canWriteBrandData(resource.data);
       allow create: if brandWriteOk();
@@ -221,7 +221,7 @@ service cloud.firestore {
     }
 
     match /caja/{dateId} {
-      allow get: if sameBrandGet(resource.data);
+      allow get: if (isAuthenticated() && resource == null) || sameBrandGet(resource.data);
       allow list: if sameBrandList(resource.data);
       allow create: if brandWriteOk();
       allow update: if sameBrand(resource.data) && (
@@ -246,7 +246,7 @@ service cloud.firestore {
     }
 
     match /cajaCentralMovements/{movementId} {
-      allow get: if isSuperAdmin() || (
+      allow get: if (isAuthenticated() && resource == null) || isSuperAdmin() || (
         isAuthenticated() && (isBrandAdmin() || isSuperAdmin()) && sameBrandGet(resource.data)
       );
       allow list: if isSuperAdmin() || (
@@ -260,21 +260,21 @@ service cloud.firestore {
     }
 
     match /customers/{customerId} {
-      allow get: if sameBrandGet(resource.data);
+      allow get: if (isAuthenticated() && resource == null) || sameBrandGet(resource.data);
       allow list: if sameBrandList(resource.data);
       allow create: if brandWriteOk();
       allow update, delete: if sameBrand(resource.data) && canWriteBrandData(resource.data);
     }
 
     match /presupuestos/{presupuestoId} {
-      allow get: if sameBrandGet(resource.data);
+      allow get: if (isAuthenticated() && resource == null) || sameBrandGet(resource.data);
       allow list: if sameBrandList(resource.data);
       allow create: if brandWriteOk();
       allow update, delete: if sameBrand(resource.data) && canWriteBrandData(resource.data);
     }
 
     match /flexShipments/{shipmentId} {
-      allow get: if sameBrandGet(resource.data);
+      allow get: if (isAuthenticated() && resource == null) || sameBrandGet(resource.data);
       allow list: if sameBrandList(resource.data);
       allow create: if brandWriteOk();
       allow update, delete: if sameBrand(resource.data) && canWriteBrandData(resource.data);

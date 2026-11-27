@@ -49,7 +49,7 @@ function CajaRow({
 
 export function CajaPage() {
   const { user, profile } = useAuth();
-  const { brand } = useBrand();
+  const { brand, loading: brandLoading } = useBrand();
   const { sellers } = useBrandSellers();
   const isAdmin = isBrandAdminRole(profile?.role) || isSuperAdminRole(profile?.role);
   const cajaWhatsapp =
@@ -76,15 +76,29 @@ export function CajaPage() {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
+    if (brandLoading) return;
     let cancelled = false;
+    setLoading(true);
     (async () => {
       try {
-        const [existing, prevCambio, sales] = await Promise.all([
+        const [existingRes, prevCambioRes, salesRes] = await Promise.allSettled([
           getCajaByDate(today),
           getCajaCambioFromPreviousDay(today),
           getSalesForDay(today),
         ]);
         if (cancelled) return;
+        const existing = existingRes.status === 'fulfilled' ? existingRes.value : null;
+        const prevCambio = prevCambioRes.status === 'fulfilled' ? prevCambioRes.value : 0;
+        const sales = salesRes.status === 'fulfilled' ? salesRes.value : [];
+        if (existingRes.status === 'rejected') {
+          console.error('Error cargando caja del día:', existingRes.reason);
+        }
+        if (prevCambioRes.status === 'rejected') {
+          console.error('Error cargando cambio anterior:', prevCambioRes.reason);
+        }
+        if (salesRes.status === 'rejected') {
+          console.error('Error cargando ventas del día:', salesRes.reason);
+        }
         setCashSales(getTodayCashTotal(sales));
         setCajaCambio(String(existing?.cajaCambio ?? prevCambio ?? 0));
         setTotalGuardado(existing?.totalGuardado ?? 0);
@@ -92,11 +106,15 @@ export function CajaPage() {
         if (existing?.closedByName) setClosedByName(existing.closedByName);
 
         if ((isBrandAdminRole(profile?.role) || isSuperAdminRole(profile?.role)) && user && profile) {
-          const central = await getOrCreateCajaCentral({
-            userId: user.uid,
-            userName: profile.name,
-          });
-          if (!cancelled) setCentralBalance(central.balance);
+          try {
+            const central = await getOrCreateCajaCentral({
+              userId: user.uid,
+              userName: profile.name,
+            });
+            if (!cancelled) setCentralBalance(central.balance);
+          } catch (err) {
+            console.error('Error cargando caja central:', err);
+          }
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -106,7 +124,7 @@ export function CajaPage() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile?.role, user?.uid]);
+  }, [brand?.id, brandLoading, profile?.role, user?.uid]);
 
   const cambioNum = Number(cajaCambio) || 0;
   const cajaTotal = calculateCajaTotal(cashSales, cambioNum);
