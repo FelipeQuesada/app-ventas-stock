@@ -68,6 +68,8 @@ const LOCALITY_ALIASES: Record<string, string> = {
   'la matanza norte': 'La Matanza Norte',
   'la matanza sur': 'La Matanza Sur',
   quilmes: 'Quilmes',
+  'quilmes centro': 'Quilmes',
+  'quilmes oeste': 'Quilmes',
   tigre: 'Tigre',
   pilar: 'Pilar',
   merlo: 'Merlo',
@@ -105,6 +107,22 @@ const LOCALITY_ALIASES: Record<string, string> = {
   bernal: 'Quilmes',
   'arturo segui': 'La Plata Norte',
   berisso: 'Berisso',
+  // Barrios / partidos frecuentes en etiquetas Advance / Tiendanube
+  castelar: 'Moron',
+  haedo: 'Moron',
+  'el palomar': 'Moron',
+  'villa sarmiento': 'Moron',
+  saavedra: 'CABA',
+  almagro: 'CABA',
+  balvanera: 'CABA',
+  palermo: 'CABA',
+  belgrano: 'CABA',
+  caballito: 'CABA',
+  flores: 'CABA',
+  recoleta: 'CABA',
+  'villa crespo': 'CABA',
+  'gran buenos aires': 'Berazategui',
+  'gba': 'Berazategui',
 };
 
 const SKIP_LOCALITY_LINES = new Set([
@@ -210,6 +228,164 @@ export function parseFlexLabelDate(
   const month = MONTHS[monthKey];
   if (!Number.isFinite(day) || day < 1 || day > 31 || month === undefined) return null;
   return new Date(referenceYear, month, day, 12, 0, 0);
+}
+
+/** Fecha DD/MM/YYYY (etiquetas Advance / remitos Tiendanube). */
+export function parseSlashLabelDate(text: string): Date | null {
+  const match =
+    text.match(/\bFecha:\s*(\d{1,2})\/(\d{1,2})\/(\d{4})\b/i) ||
+    text.match(/\bRealizada el\s+(\d{1,2})\/(\d{1,2})\/(\d{4})\b/i) ||
+    text.match(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/);
+  if (!match) return null;
+  const day = Number(match[1]);
+  const month = Number(match[2]) - 1;
+  const year = Number(match[3]);
+  if (!Number.isFinite(day) || day < 1 || day > 31 || month < 0 || month > 11) return null;
+  return new Date(year, month, day, 12, 0, 0);
+}
+
+function looksLikeMercadoLibreFlex(text: string): boolean {
+  return (
+    /\bFLEX\s+\d{1,2}\s+[A-Za-zÁÉÍÓÚÜÑáéíóúüñ.]+/i.test(text) ||
+    /\b(?:Pack ID|Venta ID):\s*\d+/i.test(text) ||
+    (/\bCP:\s*\d{4}\b/i.test(text) && /\bDestinatario:/i.test(text))
+  );
+}
+
+function extractAdvanceOrGenericLocality(text: string): string {
+  const candidates: string[] = [];
+  const barrio = text.match(/\bBarrio:\s*([^\n\r]+)/i);
+  if (barrio?.[1]?.trim()) {
+    const raw = barrio[1].trim();
+    candidates.push(raw);
+    // "Castelar, Buenos Aires" / "Saavedra, Capital Federal"
+    const beforeComma = raw.split(',')[0]?.trim();
+    if (beforeComma) candidates.push(beforeComma);
+  }
+
+  if (/\bCapital Federal\b/i.test(text)) candidates.push('CABA');
+
+  // Remito Tiendanube: línea de ciudad antes del CP
+  const cityLine = text.match(
+    /\n\s*([A-Za-zÁÉÍÓÚÜÑáéíóúüñ .'-]{3,40}),\s*(?:Gran Buenos Aires|Buenos Aires|Capital Federal)[^\n]*\n\s*(\d{4})\b/i
+  );
+  if (cityLine?.[1]) candidates.push(cityLine[1].trim());
+
+  for (const candidate of candidates) {
+    if (resolveFlexLocality(candidate)) return candidate;
+    for (const part of candidate.split(/[,/]/).map((p) => p.trim()).filter(Boolean)) {
+      if (resolveFlexLocality(part)) return part;
+    }
+  }
+  return candidates[0]?.trim() ?? '';
+}
+
+/**
+ * Etiqueta propia Advance Coat / remito Tiendanube (texto OCR o PDF).
+ * Extrae fecha + barrio/localidad para armar un envío Flex.
+ */
+export function parseAdvanceOrGenericLabelPage(
+  pageText: string,
+  pageIndex: number,
+  _referenceYear = new Date().getFullYear(),
+  meta?: { labelIndex?: number; sourcePage?: number }
+): FlexLabelParsed {
+  const date = parseSlashLabelDate(pageText) || parseFlexLabelDate(pageText, _referenceYear);
+  const rawLocality = extractAdvanceOrGenericLocality(pageText) || extractRawLocality(pageText);
+  const resolved = rawLocality ? resolveFlexLocality(rawLocality) : null;
+  const labelIndex = meta?.labelIndex ?? pageIndex;
+
+  return {
+    pageIndex: labelIndex,
+    labelIndex,
+    sourcePage: meta?.sourcePage ?? pageIndex + 1,
+    rawLocality,
+    locality: resolved?.locality ?? null,
+    zone: resolved?.zone ?? null,
+    date,
+    dateId: date ? dateToFlexId(date) : null,
+    postalCode: extractPostalCode(pageText),
+    saleId: extractSaleId(pageText),
+  };
+}
+
+function buildParseResult(
+  labels: FlexLabelParsed[],
+  totalPages: number
+): FlexLabelsParseResult {
+  const unmatched = labels.filter((l) => !l.locality || !l.zone || !l.date);
+  const matchedLabels = labels.filter(
+    (l): l is FlexLabelParsed & {
+      locality: string;
+      zone: FlexZoneId;
+      date: Date;
+      dateId: string;
+    } => Boolean(l.locality && l.zone && l.date && l.dateId)
+  );
+
+  return {
+    labels,
+    matched: aggregateMatched(matchedLabels),
+    unmatched,
+    totalPages,
+    totalLabels: labels.length,
+  };
+}
+
+/**
+ * Parser unificado: prioriza etiquetas ML Flex; si no hay señales ML,
+ * interpreta etiquetas Advance / remitos (OCR de fotos).
+ */
+export function parseFlexImportTexts(
+  pageTexts: string[],
+  options?: { referenceYear?: number }
+): FlexLabelsParseResult {
+  const referenceYear = options?.referenceYear ?? new Date().getFullYear();
+  const nonEmpty = pageTexts.map((t) => t.trim()).filter(Boolean);
+  if (nonEmpty.length === 0) {
+    return { labels: [], matched: [], unmatched: [], totalPages: 0, totalLabels: 0 };
+  }
+
+  const mlLikeCount = nonEmpty.filter(looksLikeMercadoLibreFlex).length;
+  if (mlLikeCount > 0) {
+    const ml = parseMercadoLibreFlexLabels(nonEmpty, { referenceYear });
+    if (ml.matched.length > 0 || ml.labels.some((l) => l.date || l.rawLocality)) {
+      return ml;
+    }
+  }
+
+  const labels = nonEmpty.map((text, index) =>
+    parseAdvanceOrGenericLabelPage(text, index, referenceYear, {
+      labelIndex: index,
+      sourcePage: index + 1,
+    })
+  );
+  return buildParseResult(labels, nonEmpty.length);
+}
+
+/** Une varios resultados (varios PDF / fotos) en uno solo para el modal. */
+export function mergeFlexLabelsParseResults(
+  results: FlexLabelsParseResult[]
+): FlexLabelsParseResult {
+  const labels: FlexLabelParsed[] = [];
+  let totalPages = 0;
+  let pageOffset = 0;
+
+  for (const result of results) {
+    for (const label of result.labels) {
+      const nextIndex = labels.length;
+      labels.push({
+        ...label,
+        pageIndex: nextIndex,
+        labelIndex: nextIndex,
+        sourcePage: pageOffset + (label.sourcePage || 1),
+      });
+    }
+    totalPages += result.totalPages;
+    pageOffset += Math.max(result.totalPages, 1);
+  }
+
+  return buildParseResult(labels, totalPages);
 }
 
 function extractPostalCode(text: string): string | null {

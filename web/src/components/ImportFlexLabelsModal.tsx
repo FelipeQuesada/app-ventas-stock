@@ -12,7 +12,7 @@ import {
   type FlexLabelsParseResult,
   type FlexZoneId,
 } from '@advance-coat/shared';
-import { parseFlexLabelsPdf } from '../services/importFlexLabels';
+import { isFlexImportFile, parseFlexLabelsFiles } from '../services/importFlexLabels';
 import { addFlexShipmentsBatch } from '../services/flex';
 
 interface ImportFlexLabelsModalProps {
@@ -112,20 +112,35 @@ export function ImportFlexLabelsModal({
     onClose();
   }
 
-  async function processFile(file: File) {
-    if (!file.name.toLowerCase().endsWith('.pdf')) {
-      window.alert('Subí el PDF de etiquetas de Mercado Libre (.pdf).');
+  async function processFiles(fileList: FileList | File[]) {
+    const files = Array.from(fileList).filter(isFlexImportFile);
+    if (files.length === 0) {
+      window.alert('Subí PDF o imágenes (JPG/PNG) de etiquetas Flex, Advance o remitos.');
       return;
     }
     setParsing(true);
-    setFileName(file.name);
+    setFileName(
+      files.length === 1 ? files[0].name : `${files.length} archivos`
+    );
     try {
-      const result = await parseFlexLabelsPdf(file, { referenceYear });
+      const result = await parseFlexLabelsFiles(files, {
+        referenceYear,
+        onProgress: ({ index, total, fileName: name }) => {
+          setFileName(
+            total > 1 ? `${name} (${index}/${total})` : name
+          );
+        },
+      });
       setParsed(result);
       setOverrides({});
+      setFileName(
+        result.fileNames.length === 1
+          ? result.fileNames[0]
+          : `${result.fileNames.length} archivos`
+      );
     } catch (err) {
       setParsed(null);
-      window.alert(err instanceof Error ? err.message : 'No se pudo leer el PDF');
+      window.alert(err instanceof Error ? err.message : 'No se pudieron leer los archivos');
     } finally {
       setParsing(false);
       setDragging(false);
@@ -217,7 +232,11 @@ export function ImportFlexLabelsModal({
                   transition={{ duration: 0.2 }}
                 >
                   <FlexImportLoader
-                    label={parsing ? 'Leyendo etiquetas…' : 'Guardando envíos…'}
+                    label={
+                      parsing
+                        ? 'Analizando PDF / fotos…'
+                        : 'Guardando envíos…'
+                    }
                     fileName={fileName || undefined}
                   />
                 </motion.div>
@@ -238,33 +257,36 @@ export function ImportFlexLabelsModal({
                     onDragLeave={() => setDragging(false)}
                     onDrop={(e) => {
                       e.preventDefault();
-                      const file = e.dataTransfer.files?.[0];
-                      if (file) void processFile(file);
+                      const dropped = e.dataTransfer.files;
+                      if (dropped?.length) void processFiles(dropped);
                     }}
                   >
                     <div className="flex-import-drop-icon" aria-hidden>
                       <FileUp size={26} />
                     </div>
                     <div className="flex-import-drop-copy">
-                      <strong>Arrastrá el PDF acá</strong>
-                      <span>o elegilo desde tu computadora</span>
+                      <strong>Arrastrá PDF o fotos acá</strong>
+                      <span>podés elegir varios a la vez</span>
                     </div>
                     <button
                       type="button"
                       className="btn btn-primary"
                       onClick={() => inputRef.current?.click()}
                     >
-                      <Upload size={16} /> Elegir PDF
+                      <Upload size={16} /> Elegir archivos
                     </button>
-                    <p className="flex-import-drop-hint">Archivo de etiquetas Flex de Mercado Libre</p>
+                    <p className="flex-import-drop-hint">
+                      PDF Flex de Mercado Libre · fotos de etiquetas Advance · remitos
+                    </p>
                     <input
                       ref={inputRef}
                       type="file"
-                      accept="application/pdf,.pdf"
+                      accept="application/pdf,.pdf,image/jpeg,image/png,image/webp,image/jpg,.jpg,.jpeg,.png,.webp"
+                      multiple
                       hidden
                       onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) void processFile(file);
+                        const selected = e.target.files;
+                        if (selected?.length) void processFiles(selected);
                       }}
                     />
                   </div>
@@ -384,7 +406,7 @@ export function ImportFlexLabelsModal({
 
                   <div className="flex-import-actions">
                     <button type="button" className="btn btn-ghost" onClick={reset}>
-                      Otro archivo
+                      Otros archivos
                     </button>
                     <button
                       type="button"
