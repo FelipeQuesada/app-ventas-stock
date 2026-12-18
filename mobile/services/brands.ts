@@ -21,7 +21,6 @@ import type {
 } from '@advance-coat/shared';
 import {
   DEFAULT_BRAND_ID,
-  PLAN_DEFINITIONS,
   TRIAL_MONTHS,
   computeTrialEnd,
   generateInviteCode,
