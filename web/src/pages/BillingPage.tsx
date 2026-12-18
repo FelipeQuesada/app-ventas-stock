@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import {
@@ -22,9 +22,13 @@ import {
 } from '../services/billing';
 import { signOutUser } from '../services/auth';
 
+const MP_CHECKOUT_FLAG = 'controlmas.mpCheckoutPending';
+
 export function BillingPage() {
   const { user } = useAuth();
   const { brand, refreshBrand, isBrandAdmin } = useBrand();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const handledMpReturn = useRef(false);
   const [prices, setPrices] = useState({ pro: 25000, enterprise: 65000 });
   const [payments, setPayments] = useState<
     Awaited<ReturnType<typeof listBrandSubscriptionPayments>>
@@ -38,6 +42,8 @@ export function BillingPage() {
     () => (brand ? evaluateBrandEntitlement(brand) : null),
     [brand]
   );
+  const brandRef = useRef(brand);
+  brandRef.current = brand;
 
   useEffect(() => {
     void fetchPublicPlansConfig()
@@ -49,6 +55,54 @@ export function BillingPage() {
     if (!brand?.id) return;
     void listBrandSubscriptionPayments(brand.id).then(setPayments);
   }, [brand?.id]);
+
+  useEffect(() => {
+    if (handledMpReturn.current) return;
+    const mp = searchParams.get('mp');
+    if (mp !== 'return' && mp !== 'pending' && mp !== 'failure' && mp !== 'cancelled') {
+      return;
+    }
+    handledMpReturn.current = true;
+    const next = new URLSearchParams(searchParams);
+    next.delete('mp');
+    setSearchParams(next, { replace: true });
+
+    let alive = true;
+    const beforeStatus = brandRef.current?.subscriptionStatus || brandRef.current?.status || '';
+    void (async () => {
+      for (let i = 0; i < 4; i++) {
+        await refreshBrand();
+        if (!alive) return;
+        await new Promise((r) => window.setTimeout(r, 800));
+      }
+      if (!alive) return;
+      try {
+        sessionStorage.removeItem(MP_CHECKOUT_FLAG);
+      } catch {
+        // ignore
+      }
+      const after = brandRef.current;
+      const afterStatus = after?.subscriptionStatus || after?.status || '';
+      const activated =
+        afterStatus !== beforeStatus &&
+        (afterStatus === 'active' || after?.subscriptionStatus === 'authorized');
+      if (activated) {
+        setMessage('Pago recibido. Tu plan ya está activo.');
+      } else {
+        setMessage(
+          'Compra cancelada. No se completó el pago en Mercado Pago. Podés intentar de nuevo cuando quieras.'
+        );
+      }
+      if (after?.id) {
+        void listBrandSubscriptionPayments(after.id).then(setPayments);
+      }
+    })();
+
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshBrand]);
 
   if (!brand) {
     return <div className="loading-screen">Cargando plan…</div>;
@@ -81,12 +135,16 @@ export function BillingPage() {
         setMpInitPoint(result.initPoint);
       } else {
         const okReal = window.confirm(
-          'ATENCIÓN: Mercado Pago está en PRODUCCIÓN.\n\n' +
-            'El cobro será con plata real. Para pruebas usá Access Token de PRUEBA + comprador de Cuentas de prueba.\n\n¿Cobrar de verdad?'
+          `Vas a pagar Control+ ${PLAN_DEFINITIONS[planId].name} con Mercado Pago: ${formatCurrency(amount)} / mes.\n\n¿Continuar?`
         );
         if (!okReal) {
-          setMessage('Cancelado: no se abrió Mercado Pago.');
+          setMessage('Compra cancelada. No se abrió Mercado Pago.');
           return;
+        }
+        try {
+          sessionStorage.setItem(MP_CHECKOUT_FLAG, '1');
+        } catch {
+          // ignore
         }
         setMessage('Te redirigimos a Mercado Pago para completar la suscripción.');
         window.location.href = result.initPoint;

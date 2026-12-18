@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, Navigate, Outlet, useLocation, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   PLAN_DEFINITIONS,
@@ -20,6 +20,8 @@ import {
   startSubscriptionCheckout,
 } from '../services/billing';
 
+const MP_CHECKOUT_FLAG = 'controlmas.mpCheckoutPending';
+
 function PaymentRequiredScreen({
   brandId,
   brandName,
@@ -33,6 +35,8 @@ function PaymentRequiredScreen({
   email: string | null;
   onRefresh: () => Promise<void>;
 }) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const handledMpReturn = useRef(false);
   const [prices, setPrices] = useState({ pro: 25000, enterprise: 65000 });
   const [planId, setPlanId] = useState<'pro' | 'enterprise'>(preferredPlan);
   const [busy, setBusy] = useState(false);
@@ -52,6 +56,49 @@ function PaymentRequiredScreen({
       void onRefresh();
     }, 5000);
     return () => window.clearInterval(id);
+  }, [onRefresh]);
+
+  // Vuelta desde Mercado Pago: si el plan no se activó → compra cancelada (como en SISMO).
+  useEffect(() => {
+    if (handledMpReturn.current) return;
+    const mp = searchParams.get('mp');
+    if (mp !== 'return' && mp !== 'pending' && mp !== 'failure' && mp !== 'cancelled') {
+      return;
+    }
+    handledMpReturn.current = true;
+    const next = new URLSearchParams(searchParams);
+    next.delete('mp');
+    setSearchParams(next, { replace: true });
+
+    let alive = true;
+    setChecking(true);
+    setMsg('');
+    setMsgOk(false);
+
+    void (async () => {
+      for (let i = 0; i < 5; i++) {
+        await onRefresh();
+        if (!alive) return;
+        await new Promise((r) => window.setTimeout(r, 900));
+      }
+      if (!alive) return;
+      try {
+        sessionStorage.removeItem(MP_CHECKOUT_FLAG);
+      } catch {
+        // ignore
+      }
+      setChecking(false);
+      setMsgOk(false);
+      setMsg(
+        'Compra cancelada. No se completó el pago en Mercado Pago. Podés intentar de nuevo cuando quieras.'
+      );
+    })();
+
+    return () => {
+      alive = false;
+    };
+    // Solo al montar / primer mp=return (handledMpReturn evita reentradas).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onRefresh]);
 
   return (
@@ -175,16 +222,19 @@ function PaymentRequiredScreen({
                         return;
                       }
                       const okReal = window.confirm(
-                        'Vas a pagar con Mercado Pago (plata real): $' +
-                          (planId === 'pro' ? prices.pro : prices.enterprise).toLocaleString(
-                            'es-AR'
-                          ) +
-                          '.\n\n¿Continuar?'
+                        `Vas a pagar Control+ ${PLAN_DEFINITIONS[planId].name} con Mercado Pago: $${(
+                          planId === 'pro' ? prices.pro : prices.enterprise
+                        ).toLocaleString('es-AR')} / mes.\n\n¿Continuar?`
                       );
                       if (!okReal) {
                         setMsgOk(false);
-                        setMsg('Cancelado: no se abrió Mercado Pago.');
+                        setMsg('Compra cancelada. No se abrió Mercado Pago.');
                         return;
+                      }
+                      try {
+                        sessionStorage.setItem(MP_CHECKOUT_FLAG, '1');
+                      } catch {
+                        // ignore
                       }
                       window.location.href = result.initPoint;
                     })
@@ -390,6 +440,18 @@ export function AuthGate() {
   }
 
   // Legacy sin brandId: BrandContext ya opera como Advance; no bloquear la app.
+
+  // Si ya puede operar y vuelve de MP, el mensaje va a Plan y suscripción.
+  const mpReturn = new URLSearchParams(location.search).get('mp');
+  if (
+    (canWrite || brand?.billingExempt) &&
+    (mpReturn === 'return' ||
+      mpReturn === 'pending' ||
+      mpReturn === 'failure' ||
+      mpReturn === 'cancelled')
+  ) {
+    return <Navigate to={`/app/settings/billing?mp=${mpReturn}`} replace />;
+  }
 
   const showTrialBanner =
     brand &&

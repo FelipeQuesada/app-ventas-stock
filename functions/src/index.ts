@@ -872,7 +872,8 @@ export const startBrandSubscriptionCheckout = onCall(
     }
 
     const externalReference = `${brandId}|${planId}`;
-    const backUrl = `${PUBLIC_WEB_URL.replace(/\/$/, '')}/app/settings/billing?mp=return`;
+    // Vuelven acá desde MP (pagaron o cancelaron). AuthGate muestra el resultado.
+    const backUrl = `${PUBLIC_WEB_URL.replace(/\/$/, '')}/app?mp=return`;
 
     // Si ya hay preapproval activo del mismo plan, reutilizar init_point si está pending
     const existingId = typeof brand.mpPreapprovalId === 'string' ? brand.mpPreapprovalId : '';

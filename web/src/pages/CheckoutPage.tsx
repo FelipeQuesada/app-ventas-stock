@@ -201,6 +201,11 @@ export function CheckoutPage() {
           setSandboxMsg(hint);
           setMpInitPoint(result.initPoint);
         } else {
+          try {
+            sessionStorage.setItem('controlmas.mpCheckoutPending', '1');
+          } catch {
+            // ignore
+          }
           window.location.href = result.initPoint;
         }
       } catch (payErr) {
