@@ -227,12 +227,17 @@ service cloud.firestore {
           || (isAdvanceUser() && brandId == 'advance-coat')
         );
       allow list: if isSuperAdmin() || isAuthenticated();
+      // Alta pública: trial Inicio, o Pro/Empresa pendientes de pago (past_due).
       allow create: if isAuthenticated()
         && (isSuperAdmin()
             || (
               request.resource.data.ownerUid == request.auth.uid
-              && request.resource.data.planId == 'starter'
-              && request.resource.data.status == 'trial'
+              && (
+                (request.resource.data.planId == 'starter'
+                  && request.resource.data.status == 'trial')
+                || (request.resource.data.planId in ['pro', 'enterprise']
+                  && request.resource.data.status == 'past_due')
+              )
             ));
       allow update: if isSuperAdmin()
         || (
