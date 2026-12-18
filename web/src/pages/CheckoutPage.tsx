@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import {
@@ -8,18 +8,19 @@ import {
   isValidCuitCuil,
 } from '@advance-coat/shared';
 import { useAuth } from '../context/AuthContext';
-import { getAuthErrorMessage, registerBrandOwner } from '../services/auth';
 import {
   fetchPublicPlansConfig,
   formatSandboxCheckoutMessage,
   getCallableErrorMessage,
-  startSubscriptionCheckout,
+  getCheckoutLeadStatus,
+  startPaidCheckoutLead,
 } from '../services/billing';
 
 type PaidPlanId = 'pro' | 'enterprise';
 type Step = 1 | 2 | 3;
 
 const CHECKOUT_DRAFT_KEY = 'controlmas.checkoutDraft';
+const CHECKOUT_LEAD_KEY = 'controlmas.checkoutLeadId';
 
 type CheckoutDraft = {
   step: Step;
@@ -58,10 +59,10 @@ function readCheckoutDraft(): CheckoutDraft | null {
 }
 
 export function CheckoutPage() {
-  const { user, profile, loading, refreshProfile } = useAuth();
-  const navigate = useNavigate();
+  const { user, profile, loading } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const draft = useMemo(() => readCheckoutDraft(), []);
+  const handledMpReturn = useRef(false);
   const [step, setStep] = useState<Step>(() => draft?.step ?? 1);
   const [planId, setPlanId] = useState<PaidPlanId>(
     () => draft?.planId ?? parsePlan(searchParams.get('plan'))
@@ -81,6 +82,7 @@ export function CheckoutPage() {
   const [submitting, setSubmitting] = useState(false);
   const [sandboxMsg, setSandboxMsg] = useState('');
   const [mpInitPoint, setMpInitPoint] = useState<string | null>(null);
+  const [returnBanner, setReturnBanner] = useState<'cancelled' | 'paid' | null>(null);
 
   const termsReturnTo = `/checkout?plan=${planId}`;
   const termsHref = `/legal/terminos?return=${encodeURIComponent(termsReturnTo)}`;
@@ -95,6 +97,73 @@ export function CheckoutPage() {
     const next = parsePlan(searchParams.get('plan'));
     setPlanId(next);
   }, [searchParams]);
+
+  // Vuelta desde Mercado Pago (sin cuenta creada todavía).
+  useEffect(() => {
+    if (handledMpReturn.current) return;
+    const mp = searchParams.get('mp');
+    if (mp !== 'return' && mp !== 'pending' && mp !== 'failure' && mp !== 'cancelled') {
+      return;
+    }
+    handledMpReturn.current = true;
+    const leadFromUrl = searchParams.get('lead');
+    const next = new URLSearchParams(searchParams);
+    next.delete('mp');
+    next.delete('lead');
+    setSearchParams(next, { replace: true });
+
+    let leadId = leadFromUrl || '';
+    try {
+      leadId = leadId || sessionStorage.getItem(CHECKOUT_LEAD_KEY) || '';
+    } catch {
+      // ignore
+    }
+
+    let alive = true;
+    void (async () => {
+      let status: 'paid' | 'pending' | 'cancelled' | 'missing' = 'cancelled';
+      if (leadId) {
+        for (let i = 0; i < 6; i++) {
+          try {
+            const res = await getCheckoutLeadStatus({ leadId });
+            status = res.status;
+            if (status === 'paid' || status === 'cancelled' || status === 'missing') break;
+          } catch {
+            // seguir intentando
+          }
+          if (!alive) return;
+          await new Promise((r) => window.setTimeout(r, 900));
+        }
+        if (status === 'pending') {
+          try {
+            await getCheckoutLeadStatus({ leadId, markAbandoned: true });
+          } catch {
+            // ignore
+          }
+          status = 'cancelled';
+        }
+      }
+      if (!alive) return;
+      try {
+        sessionStorage.removeItem(CHECKOUT_LEAD_KEY);
+        sessionStorage.removeItem('controlmas.mpCheckoutPending');
+      } catch {
+        // ignore
+      }
+      if (status === 'paid') {
+        setReturnBanner('paid');
+        setError('');
+      } else {
+        setReturnBanner('cancelled');
+        setStep(1);
+      }
+    })();
+
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const payload: CheckoutDraft = {
@@ -172,51 +241,35 @@ export function CheckoutPage() {
   async function payNow(e: React.FormEvent) {
     e.preventDefault();
     setError('');
+    setReturnBanner(null);
     setSubmitting(true);
     const cuitTrim = cuit.replace(/\D/g, '');
     try {
-      const { brandId } = await registerBrandOwner({
-        email,
+      const result = await startPaidCheckoutLead({
+        email: email.trim().toLowerCase(),
         password,
-        ownerName,
-        brandName,
+        ownerName: ownerName.trim(),
+        brandName: brandName.trim(),
         planId,
-        phone,
+        phone: phone.trim() || undefined,
         cuit: cuitTrim || undefined,
       });
       try {
+        sessionStorage.setItem(CHECKOUT_LEAD_KEY, result.leadId);
+        sessionStorage.setItem('controlmas.mpCheckoutPending', '1');
         sessionStorage.removeItem(CHECKOUT_DRAFT_KEY);
       } catch {
         // ignore
       }
-      await refreshProfile();
-      try {
-        const result = await startSubscriptionCheckout({
-          brandId,
-          planId,
-          payerEmail: email.trim().toLowerCase(),
-        });
-        const hint = formatSandboxCheckoutMessage(result);
-        if (hint) {
-          setSandboxMsg(hint);
-          setMpInitPoint(result.initPoint);
-        } else {
-          try {
-            sessionStorage.setItem('controlmas.mpCheckoutPending', '1');
-          } catch {
-            // ignore
-          }
-          window.location.href = result.initPoint;
-        }
-      } catch (payErr) {
-        setError(
-          `${getCallableErrorMessage(payErr, 'No se pudo abrir Mercado Pago')}. Tu cuenta quedó creada: completá el pago desde Plan y suscripción.`
-        );
-        navigate('/app', { replace: true });
+      const hint = formatSandboxCheckoutMessage(result);
+      if (hint) {
+        setSandboxMsg(hint);
+        setMpInitPoint(result.initPoint);
+      } else {
+        window.location.href = result.initPoint;
       }
     } catch (err) {
-      setError(getAuthErrorMessage(err));
-      await refreshProfile().catch(() => undefined);
+      setError(getCallableErrorMessage(err, 'No se pudo abrir Mercado Pago'));
     } finally {
       setSubmitting(false);
     }
@@ -270,6 +323,19 @@ export function CheckoutPage() {
           <p className="register-step-meta">
             Paso {step} de 3 · {stepLabel}
           </p>
+
+          {returnBanner === 'cancelled' ? (
+            <p className="error-text" role="status" style={{ marginBottom: 14 }}>
+              Compra cancelada. No se completó el pago en Mercado Pago. Podés intentar de nuevo cuando
+              quieras — tu cuenta todavía no fue creada.
+            </p>
+          ) : null}
+          {returnBanner === 'paid' ? (
+            <p className="verify-email-msg is-ok" role="status" style={{ marginBottom: 14 }}>
+              Pago recibido. Ya podés{' '}
+              <Link to="/login">iniciar sesión</Link> con el email y la contraseña que elegiste.
+            </p>
+          ) : null}
 
           <AnimatePresence mode="wait">
             {step === 1 && (

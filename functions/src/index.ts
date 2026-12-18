@@ -31,6 +31,12 @@ import {
   parseExternalReference,
   updatePreapprovalStatus,
 } from './mercadopago';
+import {
+  authEmailExists,
+  encryptLeadPassword,
+  fulfillCheckoutLead,
+  leadExternalReference,
+} from './checkoutLeads';
 import { normalizePlanId, planDisplayName } from './sharedPlans';
 
 initializeApp();
@@ -763,6 +769,197 @@ export const updatePlatformPlanPrices = onCall(
 );
 
 /**
+ * Checkout público Pro/Empresa SIN crear cuenta Auth todavía.
+ * Guarda un lead (remarketing) + abre Mercado Pago. La cuenta se crea al confirmar el pago.
+ */
+export const startPaidCheckoutLead = onCall(
+  {
+    region: 'southamerica-east1',
+    secrets: [mpAccessToken],
+  },
+  async (request) => {
+    const data = (request.data || {}) as {
+      email?: string;
+      password?: string;
+      ownerName?: string;
+      brandName?: string;
+      planId?: string;
+      phone?: string;
+      cuit?: string;
+    };
+
+    const email = String(data.email || '')
+      .trim()
+      .toLowerCase();
+    const password = String(data.password || '');
+    const ownerName = String(data.ownerName || '').trim();
+    const brandName = String(data.brandName || '').trim();
+    const planId = normalizePlanId(String(data.planId || ''));
+    const phone = String(data.phone || '').trim() || null;
+    const cuit = String(data.cuit || '').replace(/\D/g, '') || null;
+
+    if (!email.includes('@')) {
+      throw new HttpsError('invalid-argument', 'Ingresá un email válido.');
+    }
+    if (password.length < 6) {
+      throw new HttpsError('invalid-argument', 'La contraseña debe tener al menos 6 caracteres.');
+    }
+    if (ownerName.length < 2) {
+      throw new HttpsError('invalid-argument', 'Ingresá tu nombre.');
+    }
+    if (brandName.length < 2) {
+      throw new HttpsError('invalid-argument', 'Ingresá el nombre de tu marca.');
+    }
+    if (planId !== 'pro' && planId !== 'enterprise') {
+      throw new HttpsError('invalid-argument', 'Solo se pueden contratar Pro o Empresa.');
+    }
+
+    if (await authEmailExists(email)) {
+      throw new HttpsError(
+        'already-exists',
+        'Ese email ya tiene cuenta en Control+. Iniciá sesión o recuperá la contraseña.'
+      );
+    }
+
+    const token = mpAccessToken.value();
+    if (!token) {
+      throw new HttpsError(
+        'failed-precondition',
+        'Mercado Pago no está configurado todavía (falta MP_ACCESS_TOKEN).'
+      );
+    }
+
+    const cfg = await ensurePlansConfigDoc();
+    const amount = priceForPlan(cfg, planId);
+    if (amount == null || amount <= 0) {
+      throw new HttpsError('failed-precondition', 'Precio no configurado para este plan.');
+    }
+
+    const db = getFirestore();
+    // Reutilizar lead no convertido del mismo email (remarketing / reintento)
+    const existing = await db.collection('checkoutLeads').where('email', '==', email).limit(8).get();
+    const reusable = existing.docs.find((d) => {
+      const st = String(d.data()?.status || '');
+      return st === 'pending_payment' || st === 'abandoned';
+    });
+
+    const passwordEnc = encryptLeadPassword(password, token);
+    const leadRef = reusable ? reusable.ref : db.collection('checkoutLeads').doc();
+    const leadId = leadRef.id;
+
+    await leadRef.set(
+      {
+        email,
+        ownerName,
+        brandName,
+        planId,
+        phone,
+        cuit,
+        status: 'pending_payment',
+        passwordEnc,
+        source: 'checkout',
+        updatedAt: FieldValue.serverTimestamp(),
+        ...(reusable ? {} : { createdAt: FieldValue.serverTimestamp() }),
+      },
+      { merge: true }
+    );
+
+    const sandbox = isSandboxToken(token);
+    const payerEmail = email;
+    const externalReference = leadExternalReference(leadId, planId);
+    const backUrl = `${PUBLIC_WEB_URL.replace(/\/$/, '')}/checkout?mp=return&lead=${encodeURIComponent(leadId)}`;
+
+    let preapproval;
+    try {
+      preapproval = await createPendingPreapproval({
+        accessToken: token,
+        reason: `Control+ ${planDisplayName(planId)} mensual`,
+        externalReference,
+        payerEmail,
+        amount,
+        backUrl,
+      });
+    } catch (err) {
+      logger.error('startPaidCheckoutLead preapproval failed', err);
+      throw new HttpsError('failed-precondition', mercadopagoUserMessage(err));
+    }
+
+    await leadRef.set(
+      {
+        mpPreapprovalId: preapproval.id,
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true }
+    );
+
+    const initPoint = sandbox
+      ? preapproval.sandbox_init_point || preapproval.init_point
+      : preapproval.init_point || preapproval.sandbox_init_point;
+
+    if (!initPoint) {
+      throw new HttpsError(
+        'failed-precondition',
+        'Mercado Pago no devolvió link de pago. Revisá el Access Token.'
+      );
+    }
+
+    return {
+      ok: true,
+      leadId,
+      amount,
+      currency: 'ARS',
+      planId,
+      preapprovalId: preapproval.id,
+      initPoint,
+      sandbox,
+    };
+  }
+);
+
+/** Estado del lead al volver de Mercado Pago (sin auth). */
+export const getCheckoutLeadStatus = onCall(
+  {
+    region: 'southamerica-east1',
+  },
+  async (request) => {
+    const leadId = String((request.data as { leadId?: string })?.leadId || '').trim();
+    const markAbandoned = Boolean((request.data as { markAbandoned?: boolean })?.markAbandoned);
+    if (!leadId) throw new HttpsError('invalid-argument', 'Falta leadId.');
+    const snap = await getFirestore().collection('checkoutLeads').doc(leadId).get();
+    if (!snap.exists) {
+      return { status: 'missing' as const };
+    }
+    const data = snap.data() || {};
+    let status = String(data.status || 'pending_payment');
+
+    if (status === 'pending_payment' && markAbandoned) {
+      await snap.ref.set(
+        {
+          status: 'abandoned',
+          abandonedAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+          passwordEnc: FieldValue.delete(),
+        },
+        { merge: true }
+      );
+      status = 'abandoned';
+    }
+
+    if (status === 'converted') {
+      return {
+        status: 'paid' as const,
+        email: data.email || null,
+        brandId: data.brandId || null,
+      };
+    }
+    if (status === 'pending_payment') {
+      return { status: 'pending' as const, email: data.email || null };
+    }
+    return { status: 'cancelled' as const, email: data.email || null };
+  }
+);
+
+/**
  * Inicia contratación Pro/Empresa: crea preapproval pendiente en MP con el monto
  * leído desde Firestore (no desde el cliente) y devuelve init_point.
  */
@@ -1091,6 +1288,7 @@ export const mercadopagoWebhook = onRequest(
           typeof payment.metadata === 'object' &&
           typeof (payment.metadata as { brand_id?: string }).brand_id === 'string'
             ? {
+                kind: 'brand' as const,
                 brandId: String((payment.metadata as { brand_id: string }).brand_id),
                 planId: String((payment.metadata as { plan_id?: string }).plan_id || 'pro'),
               }
@@ -1113,47 +1311,75 @@ export const mercadopagoWebhook = onRequest(
             res.status(200).json({ ignored: true, reason: 'amount_mismatch' });
             return;
           }
-          await applyApprovedSubscriptionPayment({
-            brandId: ref.brandId,
-            planId: ref.planId,
+          const payPayload = {
             amount: Number(payment.transaction_amount),
             currency: payment.currency_id || 'ARS',
             mpPaymentId: String(payment.id),
             mpPreapprovalId: payment.point_of_interaction?.transaction_data?.subscription_id,
             externalReference: payment.external_reference,
             paidAt: payment.date_approved ? new Date(payment.date_approved) : new Date(),
-          });
-        } else if (['rejected', 'cancelled', 'refunded', 'charged_back'].includes(String(payment.status))) {
-          const brandRef = getFirestore().collection('brands').doc(ref.brandId);
-          const brandSnap = await brandRef.get();
-          if (brandSnap.exists) {
-            const periodEnd = toDate(brandSnap.data()?.currentPeriodEnd);
-            if (!periodEnd || periodEnd.getTime() < Date.now()) {
-              await brandRef.update({
-                status: 'past_due',
-                subscriptionStatus: 'past_due',
-                updatedAt: FieldValue.serverTimestamp(),
-              });
-            } else {
-              await brandRef.update({
-                subscriptionStatus: 'past_due',
-                updatedAt: FieldValue.serverTimestamp(),
-              });
-            }
-          }
-          await getFirestore().collection('subscriptionPayments').doc(String(payment.id)).set(
-            {
+          };
+          if (ref.kind === 'lead') {
+            await fulfillCheckoutLead({
+              leadId: ref.leadId,
+              cryptoSecret: token,
+              mpPreapprovalId: payPayload.mpPreapprovalId,
+              payment: payPayload,
+            });
+          } else {
+            await applyApprovedSubscriptionPayment({
               brandId: ref.brandId,
-              planId: normalizePlanId(ref.planId),
-              amount: Number(payment.transaction_amount || 0),
-              currency: payment.currency_id || 'ARS',
-              status: payment.status === 'rejected' ? 'rejected' : 'cancelled',
-              mpPaymentId: String(payment.id),
-              externalReference: payment.external_reference || null,
-              createdAt: FieldValue.serverTimestamp(),
-            },
-            { merge: true }
-          );
+              planId: ref.planId,
+              ...payPayload,
+            });
+          }
+        } else if (['rejected', 'cancelled', 'refunded', 'charged_back'].includes(String(payment.status))) {
+          if (ref.kind === 'brand') {
+            const brandRef = getFirestore().collection('brands').doc(ref.brandId);
+            const brandSnap = await brandRef.get();
+            if (brandSnap.exists) {
+              const periodEnd = toDate(brandSnap.data()?.currentPeriodEnd);
+              if (!periodEnd || periodEnd.getTime() < Date.now()) {
+                await brandRef.update({
+                  status: 'past_due',
+                  subscriptionStatus: 'past_due',
+                  updatedAt: FieldValue.serverTimestamp(),
+                });
+              } else {
+                await brandRef.update({
+                  subscriptionStatus: 'past_due',
+                  updatedAt: FieldValue.serverTimestamp(),
+                });
+              }
+            }
+            await getFirestore().collection('subscriptionPayments').doc(String(payment.id)).set(
+              {
+                brandId: ref.brandId,
+                planId: normalizePlanId(ref.planId),
+                amount: Number(payment.transaction_amount || 0),
+                currency: payment.currency_id || 'ARS',
+                status: payment.status === 'rejected' ? 'rejected' : 'cancelled',
+                mpPaymentId: String(payment.id),
+                externalReference: payment.external_reference || null,
+                createdAt: FieldValue.serverTimestamp(),
+              },
+              { merge: true }
+            );
+          } else {
+            await getFirestore()
+              .collection('checkoutLeads')
+              .doc(ref.leadId)
+              .set(
+                {
+                  status: 'abandoned',
+                  lastPaymentStatus: payment.status,
+                  abandonedAt: FieldValue.serverTimestamp(),
+                  updatedAt: FieldValue.serverTimestamp(),
+                  passwordEnc: FieldValue.delete(),
+                },
+                { merge: true }
+              );
+          }
         }
         res.status(200).json({ ok: true });
         return;
@@ -1163,18 +1389,41 @@ export const mercadopagoWebhook = onRequest(
         const preapproval = await getPreapproval(token, String(dataId));
         const ref = parseExternalReference(preapproval.external_reference);
         if (ref) {
-          const patch: Record<string, unknown> = {
-            mpPreapprovalId: preapproval.id,
-            updatedAt: FieldValue.serverTimestamp(),
-          };
-          if (preapproval.status === 'authorized' || preapproval.status === 'active') {
-            patch.subscriptionStatus = 'active';
-          } else if (preapproval.status === 'cancelled') {
-            patch.subscriptionStatus = 'cancelled';
-          } else if (preapproval.status === 'paused') {
-            patch.subscriptionStatus = 'paused';
+          if (ref.kind === 'lead') {
+            if (preapproval.status === 'authorized' || preapproval.status === 'active') {
+              await fulfillCheckoutLead({
+                leadId: ref.leadId,
+                cryptoSecret: token,
+                mpPreapprovalId: preapproval.id,
+              });
+            } else if (preapproval.status === 'cancelled') {
+              await getFirestore()
+                .collection('checkoutLeads')
+                .doc(ref.leadId)
+                .set(
+                  {
+                    status: 'abandoned',
+                    abandonedAt: FieldValue.serverTimestamp(),
+                    updatedAt: FieldValue.serverTimestamp(),
+                    passwordEnc: FieldValue.delete(),
+                  },
+                  { merge: true }
+                );
+            }
+          } else {
+            const patch: Record<string, unknown> = {
+              mpPreapprovalId: preapproval.id,
+              updatedAt: FieldValue.serverTimestamp(),
+            };
+            if (preapproval.status === 'authorized' || preapproval.status === 'active') {
+              patch.subscriptionStatus = 'active';
+            } else if (preapproval.status === 'cancelled') {
+              patch.subscriptionStatus = 'cancelled';
+            } else if (preapproval.status === 'paused') {
+              patch.subscriptionStatus = 'paused';
+            }
+            await getFirestore().collection('brands').doc(ref.brandId).update(patch);
           }
-          await getFirestore().collection('brands').doc(ref.brandId).update(patch);
         }
         res.status(200).json({ ok: true });
         return;

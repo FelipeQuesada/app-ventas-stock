@@ -229,18 +229,26 @@ export async function getPayment(accessToken: string, paymentId: string): Promis
   return mpFetch<MpPayment>(accessToken, `/v1/payments/${encodeURIComponent(paymentId)}`);
 }
 
-export function parseExternalReference(ref: string | undefined | null): {
-  brandId: string;
-  planId: string;
-} | null {
+export type ParsedExternalReference =
+  | { kind: 'brand'; brandId: string; planId: string }
+  | { kind: 'lead'; leadId: string; planId: string };
+
+export function parseExternalReference(
+  ref: string | undefined | null
+): ParsedExternalReference | null {
   if (!ref) return null;
-  // formato: brandId|planId  ó  brandId:planId
+  // formato: brandId|planId  ó  lead_{id}|planId  (también : como separador legacy)
   const parts = ref.includes('|') ? ref.split('|') : ref.split(':');
   if (parts.length < 2) return null;
-  const brandId = parts[0]?.trim();
+  const left = parts[0]?.trim();
   const planId = parts[1]?.trim();
-  if (!brandId || !planId) return null;
-  return { brandId, planId };
+  if (!left || !planId) return null;
+  if (left.startsWith('lead_')) {
+    const leadId = left.slice('lead_'.length).trim();
+    if (!leadId) return null;
+    return { kind: 'lead', leadId, planId };
+  }
+  return { kind: 'brand', brandId: left, planId };
 }
 
 export function amountsMatch(

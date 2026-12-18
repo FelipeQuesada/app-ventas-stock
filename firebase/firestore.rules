@@ -254,6 +254,12 @@ service cloud.firestore {
       allow write: if isSuperAdmin();
     }
 
+    /** Leads de checkout (remarketing). Solo Cloud Functions escribe; superadmin lee. */
+    match /checkoutLeads/{leadId} {
+      allow read: if isSuperAdmin();
+      allow write: if false;
+    }
+
     match /branches/{branchId} {
       allow get: if isAuthenticated()
         && (

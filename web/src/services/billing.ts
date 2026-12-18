@@ -74,6 +74,56 @@ export async function startSubscriptionCheckout(input: {
   };
 }
 
+/** Checkout Pro/Empresa sin crear cuenta hasta que Mercado Pago confirme el pago. */
+export async function startPaidCheckoutLead(input: {
+  email: string;
+  password: string;
+  ownerName: string;
+  brandName: string;
+  planId: 'pro' | 'enterprise';
+  phone?: string;
+  cuit?: string;
+}): Promise<{
+  ok: boolean;
+  leadId: string;
+  amount: number;
+  currency: string;
+  planId: string;
+  preapprovalId: string;
+  initPoint: string;
+  sandbox: boolean;
+}> {
+  const fn = httpsCallable(billingFunctions(), 'startPaidCheckoutLead');
+  const res = await fn(input);
+  return res.data as {
+    ok: boolean;
+    leadId: string;
+    amount: number;
+    currency: string;
+    planId: string;
+    preapprovalId: string;
+    initPoint: string;
+    sandbox: boolean;
+  };
+}
+
+export async function getCheckoutLeadStatus(input: {
+  leadId: string;
+  markAbandoned?: boolean;
+}): Promise<{
+  status: 'paid' | 'pending' | 'cancelled' | 'missing';
+  email?: string | null;
+  brandId?: string | null;
+}> {
+  const fn = httpsCallable(billingFunctions(), 'getCheckoutLeadStatus');
+  const res = await fn(input);
+  return res.data as {
+    status: 'paid' | 'pending' | 'cancelled' | 'missing';
+    email?: string | null;
+    brandId?: string | null;
+  };
+}
+
 /** Texto visible en pantalla (no usar alert: el navegador lo bloquea tras awaits). */
 export function formatSandboxCheckoutMessage(result: {
   sandbox?: boolean;
