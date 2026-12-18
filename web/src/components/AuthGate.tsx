@@ -1,19 +1,192 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { isSuperAdminRole } from '@advance-coat/shared';
+import {
+  PLAN_DEFINITIONS,
+  formatCurrency,
+  isBrandAdminRole,
+  isPaidPlanId,
+  isSuperAdminRole,
+  normalizePlanId,
+} from '@advance-coat/shared';
 import { useAuth } from '../context/AuthContext';
 import { useBrand } from '../context/BrandContext';
 import { AppShell } from './AppShell';
-import { resendVerificationEmail, signOutUser } from '../services/auth';
+import { signOutUser } from '../services/auth';
+import {
+  fetchPublicPlansConfig,
+  getCallableErrorMessage,
+  startSubscriptionCheckout,
+} from '../services/billing';
+
+function PaymentRequiredScreen({
+  brandId,
+  brandName,
+  preferredPlan,
+  email,
+  onRefresh,
+}: {
+  brandId: string;
+  brandName: string;
+  preferredPlan: 'pro' | 'enterprise';
+  email: string | null;
+  onRefresh: () => Promise<void>;
+}) {
+  const [prices, setPrices] = useState({ pro: 25000, enterprise: 65000 });
+  const [planId, setPlanId] = useState<'pro' | 'enterprise'>(preferredPlan);
+  const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [msgOk, setMsgOk] = useState(false);
+
+  useEffect(() => {
+    void fetchPublicPlansConfig()
+      .then((cfg) => setPrices(cfg.prices))
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      void onRefresh();
+    }, 5000);
+    return () => window.clearInterval(id);
+  }, [onRefresh]);
+
+  return (
+    <div className="register-page">
+      <aside className="register-aside">
+        <Link to="/" className="register-aside-logo">
+          Control<span>+</span>
+        </Link>
+        <div className="register-aside-copy">
+          <h1>Activá {brandName} con el primer pago</h1>
+          <p>
+            La cuenta ya está creada, pero sin cobro no hay acceso a ventas ni stock. Completá la
+            suscripción en Mercado Pago y volvé acá.
+          </p>
+        </div>
+      </aside>
+      <main className="register-main">
+        <motion.div
+          className="register-card"
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+        >
+          <h2>Completá el pago</h2>
+          <p className="subtitle">
+            Elegí el plan y te redirigimos a Mercado Pago. Cuando el pago figure aprobado, esta
+            pantalla se abre sola.
+          </p>
+
+          <div className="register-plan-options" role="radiogroup" aria-label="Plan">
+            <label className={`register-plan-option ${planId === 'pro' ? 'is-selected' : ''}`}>
+              <input
+                type="radio"
+                name="paywall-plan"
+                checked={planId === 'pro'}
+                onChange={() => setPlanId('pro')}
+              />
+              <span className="register-plan-option-body">
+                <strong>{PLAN_DEFINITIONS.pro.name}</strong>
+                <span className="register-plan-price">
+                  {formatCurrency(prices.pro)}
+                  <small>/mes</small>
+                </span>
+              </span>
+            </label>
+            <label
+              className={`register-plan-option ${planId === 'enterprise' ? 'is-selected' : ''}`}
+            >
+              <input
+                type="radio"
+                name="paywall-plan"
+                checked={planId === 'enterprise'}
+                onChange={() => setPlanId('enterprise')}
+              />
+              <span className="register-plan-option-body">
+                <strong>{PLAN_DEFINITIONS.enterprise.name}</strong>
+                <span className="register-plan-price">
+                  {formatCurrency(prices.enterprise)}
+                  <small>/mes</small>
+                </span>
+              </span>
+            </label>
+          </div>
+
+          {msg ? (
+            <p className={`verify-email-msg ${msgOk ? 'is-ok' : 'is-warn'}`}>{msg}</p>
+          ) : null}
+
+          <div className="paywall-actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={busy || checking}
+              onClick={() => {
+                setBusy(true);
+                setMsg('');
+                setMsgOk(false);
+                void startSubscriptionCheckout({
+                  brandId,
+                  planId,
+                  payerEmail: email || undefined,
+                })
+                  .then((result) => {
+                    window.location.href = result.initPoint;
+                  })
+                  .catch((err) => {
+                    setMsgOk(false);
+                    setMsg(getCallableErrorMessage(err, 'No se pudo abrir Mercado Pago'));
+                  })
+                  .finally(() => setBusy(false));
+              }}
+            >
+              {busy ? 'Abriendo Mercado Pago…' : `Pagar ${PLAN_DEFINITIONS[planId].name}`}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={busy || checking}
+              onClick={() => {
+                setChecking(true);
+                setMsg('');
+                void onRefresh()
+                  .then(() => {
+                    setMsgOk(false);
+                    setMsg(
+                      'Todavía no figura el pago. Si acabás de pagar, esperá unos segundos y volvé a comprobar.'
+                    );
+                  })
+                  .finally(() => setChecking(false));
+              }}
+            >
+              {checking ? 'Comprobando…' : 'Ya pagué'}
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => void signOutUser()}>
+              Cerrar sesión
+            </button>
+          </div>
+        </motion.div>
+      </main>
+    </div>
+  );
+}
 
 export function AuthGate() {
-  const { user, profile, loading, profileError, refreshProfile } = useAuth();
-  const { brand, loading: brandLoading, entitlement, canWrite } = useBrand();
+  const { user, emailVerified, profile, loading, profileError, refreshProfile, refreshUser } =
+    useAuth();
+  const { brand, loading: brandLoading, entitlement, canWrite, refreshBrand } = useBrand();
   const location = useLocation();
   const [retrying, setRetrying] = useState(false);
-  const [resendingMail, setResendingMail] = useState(false);
-  const [mailMsg, setMailMsg] = useState('');
+
+  const checkEmailConfirmed = useCallback(async () => {
+    const fresh = await refreshUser();
+    return Boolean(fresh?.emailVerified);
+  }, [refreshUser]);
+
+  const refreshAfterPayment = useCallback(async () => {
+    await refreshBrand();
+  }, [refreshBrand]);
 
   // Un reintento automático si Auth llegó antes que el perfil del registro
   useEffect(() => {
@@ -113,40 +286,46 @@ export function AuthGate() {
     return <Navigate to="/platform" replace />;
   }
 
-  if (user && !user.emailVerified && !isSuperAdminRole(profile.role)) {
+  // Cobro pendiente (Pro/Empresa sin primer pago, o trial vencido): no entrar al panel.
+  if (
+    brand &&
+    !canWrite &&
+    !brand.billingExempt &&
+    !isSuperAdminRole(profile.role)
+  ) {
+    if (isBrandAdminRole(profile.role)) {
+      const preferred: 'pro' | 'enterprise' = isPaidPlanId(brand.planId)
+        ? (normalizePlanId(brand.planId) as 'pro' | 'enterprise')
+        : 'pro';
+      return (
+        <PaymentRequiredScreen
+          brandId={brand.id}
+          brandName={brand.name}
+          preferredPlan={preferred === 'enterprise' ? 'enterprise' : 'pro'}
+          email={user.email}
+          onRefresh={refreshAfterPayment}
+        />
+      );
+    }
     return (
       <div className="loading-screen" style={{ flexDirection: 'column', gap: 12, padding: 24 }}>
         <p style={{ margin: 0, textAlign: 'center', fontSize: 18, fontWeight: 600 }}>
-          Confirmá tu correo
+          Tu marca todavía no está activa
         </p>
         <p className="muted" style={{ margin: 0, textAlign: 'center', maxWidth: 420 }}>
-          Te enviamos un email a <strong>{user.email}</strong>. Hasta confirmarlo no podés operar
-          el comercio.
+          El dueño tiene que completar el pago del plan. Cuando lo haga, vas a poder operar con tu
+          usuario.
         </p>
-        {mailMsg ? <p className="muted">{mailMsg}</p> : null}
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={resendingMail}
-          onClick={() => {
-            setResendingMail(true);
-            setMailMsg('');
-            void resendVerificationEmail()
-              .then(() => setMailMsg('Listo: revisá tu bandeja (y spam).'))
-              .catch((err) => setMailMsg(err instanceof Error ? err.message : 'No se pudo reenviar'))
-              .finally(() => setResendingMail(false));
-          }}
-        >
-          {resendingMail ? 'Enviando…' : 'Reenviar correo'}
-        </button>
         <button
           type="button"
           className="btn btn-secondary"
+          disabled={retrying}
           onClick={() => {
-            void user.reload().then(() => window.location.reload());
+            setRetrying(true);
+            void refreshBrand().finally(() => setRetrying(false));
           }}
         >
-          Ya confirmé
+          {retrying ? 'Revisando…' : 'Ya activaron el plan'}
         </button>
         <button type="button" className="btn btn-ghost" onClick={() => void signOutUser()}>
           Cerrar sesión
@@ -166,6 +345,34 @@ export function AuthGate() {
 
   return (
     <AppShell>
+      {user && !emailVerified && !isSuperAdminRole(profile.role) ? (
+        <div
+          style={{
+            background: 'rgba(37, 99, 235, 0.08)',
+            borderBottom: '1px solid rgba(37, 99, 235, 0.2)',
+            padding: '10px 16px',
+            display: 'flex',
+            gap: 12,
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <span>
+            Confirmá tu correo <strong>{user.email}</strong> para mayor seguridad. Podés hacerlo
+            desde <Link to="/brand">Mi marca</Link>.
+          </span>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => {
+              void checkEmailConfirmed();
+            }}
+          >
+            Ya confirmé
+          </button>
+        </div>
+      ) : null}
       {showTrialBanner ? (
         <div
           style={{
@@ -188,27 +395,6 @@ export function AuthGate() {
           </span>
           <Link to="/billing" className="btn btn-primary btn-sm">
             Ver planes
-          </Link>
-        </div>
-      ) : null}
-      {!canWrite && brand && !brand.billingExempt ? (
-        <div
-          style={{
-            background: 'var(--surface-2, #fdecea)',
-            borderBottom: '1px solid var(--border, #f0c2c0)',
-            padding: '10px 16px',
-            display: 'flex',
-            gap: 12,
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
-        >
-          <span>
-            Modo consulta: {entitlement.reason}. Podés ver datos y contratar un plan.
-          </span>
-          <Link to="/billing" className="btn btn-primary btn-sm">
-            Contratar
           </Link>
         </div>
       ) : null}

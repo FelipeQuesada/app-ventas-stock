@@ -11,6 +11,8 @@ import {
   rejectPendingUser,
   getAuthErrorMessage,
 } from '../../services/auth';
+import { listBranches } from '../../services/branches';
+import type { Branch } from '@advance-coat/shared';
 
 type FormMode = 'create' | 'edit';
 
@@ -24,6 +26,7 @@ export function AdminUsersPage() {
   const { user, profile } = useAuth();
   const { brand } = useBrand();
   const [users, setUsers] = useState<UserProfile[]>([]);
+  const [branches, setBranches] = useState<Branch[]>([]);
   const [loading, setLoading] = useState(true);
   const [mode, setMode] = useState<FormMode | null>(null);
   const [editingUid, setEditingUid] = useState<string | null>(null);
@@ -32,10 +35,16 @@ export function AdminUsersPage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [role, setRole] = useState<BrandRole>('employee');
+  const [branchId, setBranchId] = useState('');
   const [active, setActive] = useState(true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [actingUid, setActingUid] = useState<string | null>(null);
+
+  const branchName = useMemo(() => {
+    const map = new Map(branches.map((b) => [b.id, b.name]));
+    return (id?: string | null) => (id ? map.get(id) || '—' : '—');
+  }, [branches]);
 
   const pending = useMemo(
     () => users.filter((u) => u.pendingApproval),
@@ -49,7 +58,13 @@ export function AdminUsersPage() {
   async function load() {
     setLoading(true);
     try {
-      setUsers(await listUsers(brand?.id));
+      const [u, b] = await Promise.all([
+        listUsers(brand?.id),
+        brand?.id ? listBranches(brand.id) : Promise.resolve([]),
+      ]);
+      setUsers(u);
+      setBranches(b);
+      if (!branchId && b[0]) setBranchId(b.find((x) => x.isDefault)?.id || b[0].id);
     } finally {
       setLoading(false);
     }
@@ -67,6 +82,7 @@ export function AdminUsersPage() {
     setPassword('');
     setShowPassword(false);
     setRole('employee');
+    setBranchId(branches.find((x) => x.isDefault)?.id || branches[0]?.id || '');
     setActive(true);
     setError('');
   }
@@ -79,6 +95,7 @@ export function AdminUsersPage() {
     setPassword('');
     setShowPassword(false);
     setRole((u.role === 'owner' || u.role === 'admin' ? u.role : 'employee') as BrandRole);
+    setBranchId(u.branchId || branches.find((x) => x.isDefault)?.id || branches[0]?.id || '');
     setActive(u.active !== false);
     setError('');
   }
@@ -101,11 +118,12 @@ export function AdminUsersPage() {
           userId: user.uid,
           userName: profile?.name,
           brandId: brand?.id,
+          branchId: branchId || null,
         });
       } else if (editingUid) {
         await updateUser(
           editingUid,
-          { name: name.trim(), role, active },
+          { name: name.trim(), role, active, branchId: branchId || null },
           { userId: user.uid, userName: profile?.name }
         );
       }
@@ -286,6 +304,24 @@ export function AdminUsersPage() {
               )}
             </select>
           </div>
+          {branches.length > 0 && (
+            <div className="field">
+              <label>Sucursal</label>
+              <select
+                className="select-input"
+                value={branchId}
+                onChange={(e) => setBranchId(e.target.value)}
+                required
+              >
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                    {b.isDefault ? ' (Principal)' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           {mode === 'edit' && editingUid !== user?.uid && (
             <div className="field">
               <label>Estado</label>
@@ -313,6 +349,7 @@ export function AdminUsersPage() {
               <th>Nombre</th>
               <th>Email</th>
               <th>Rol</th>
+              <th>Sucursal</th>
               <th>Estado</th>
               <th></th>
             </tr>
@@ -327,6 +364,7 @@ export function AdminUsersPage() {
                   </td>
                   <td>{u.email}</td>
                   <td>{roleLabel(u.role)}</td>
+                  <td>{branchName(u.branchId)}</td>
                   <td>
                     <span className={`badge ${isActive ? 'badge-success' : 'badge-muted'}`}>
                       {isActive ? 'Activo' : 'Desactivado'}

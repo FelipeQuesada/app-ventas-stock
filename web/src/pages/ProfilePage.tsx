@@ -16,6 +16,7 @@ import { isBrandAdminRole, isSuperAdminRole } from '@advance-coat/shared';
 import { useAuth } from '../context/AuthContext';
 import { useBrand } from '../context/BrandContext';
 import { signOutUser, updateUser } from '../services/auth';
+import { deleteMyAccount, getCallableErrorMessage } from '../services/billing';
 import { storage } from '../lib/firebase';
 
 export function ProfilePage() {
@@ -24,11 +25,36 @@ export function ProfilePage() {
   const isAdmin = isBrandAdminRole(profile?.role) || isSuperAdminRole(profile?.role);
   const [uploading, setUploading] = useState(false);
   const [photoError, setPhotoError] = useState('');
+  const [deleting, setDeleting] = useState(false);
 
   async function handleLogout() {
     if (!window.confirm('¿Cerrar sesión?')) return;
     exitBrand();
     await signOutUser();
+  }
+
+  async function handleDeleteAccount() {
+    if (isSuperAdminRole(profile?.role)) {
+      window.alert('Las cuentas de plataforma no se eliminan desde acá.');
+      return;
+    }
+    const typed = window.prompt(
+      'Esto elimina tu usuario' +
+        (profile?.role === 'owner' ? ' y desactiva la marca' : '') +
+        '.\n\nEscribí ELIMINAR para confirmar:'
+    );
+    if (typed !== 'ELIMINAR') return;
+    setDeleting(true);
+    setPhotoError('');
+    try {
+      await deleteMyAccount();
+      exitBrand();
+      await signOutUser();
+      window.location.href = '/';
+    } catch (err) {
+      setPhotoError(getCallableErrorMessage(err, 'No se pudo eliminar la cuenta'));
+      setDeleting(false);
+    }
   }
 
   async function handlePhoto(file: File | null) {
@@ -159,9 +185,22 @@ export function ProfilePage() {
         </div>
       </div>
 
-      <button type="button" className="btn btn-danger" onClick={() => void handleLogout()}>
-        <LogOut size={16} /> Cerrar sesión
-      </button>
+      <div className="stack" style={{ gap: 10 }}>
+        <button type="button" className="btn btn-danger" onClick={() => void handleLogout()}>
+          <LogOut size={16} /> Cerrar sesión
+        </button>
+        {!isSuperAdminRole(profile?.role) ? (
+          <button
+            type="button"
+            className="btn btn-ghost"
+            style={{ color: 'var(--danger, #b33)' }}
+            disabled={deleting}
+            onClick={() => void handleDeleteAccount()}
+          >
+            {deleting ? 'Eliminando cuenta…' : 'Eliminar cuenta'}
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }

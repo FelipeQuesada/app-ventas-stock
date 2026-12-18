@@ -24,6 +24,7 @@ import {
   getPayment,
   getPreapproval,
   isSandboxToken,
+  mercadopagoUserMessage,
   parseExternalReference,
   updatePreapprovalStatus,
 } from './mercadopago';
@@ -676,7 +677,7 @@ export const remindMissingCajaCierreTelegram = onSchedule(
 const mpAccessToken = defineSecret('MP_ACCESS_TOKEN');
 
 const PUBLIC_WEB_URL =
-  process.env.CONTROL_PLUS_WEB_URL || 'https://control-plus.vercel.app';
+  process.env.CONTROL_PLUS_WEB_URL || 'https://controlmas.com.ar';
 
 function requireAuthUid(request: { auth?: { uid?: string } }): string {
   const uid = request.auth?.uid;
@@ -808,7 +809,6 @@ export const startBrandSubscriptionCheckout = onCall(
 
     const externalReference = `${brandId}|${planId}`;
     const backUrl = `${PUBLIC_WEB_URL.replace(/\/$/, '')}/app/settings/billing?mp=return`;
-    const notificationUrl = `https://southamerica-east1-${process.env.GCLOUD_PROJECT}.cloudfunctions.net/mercadopagoWebhook`;
 
     // Si ya hay preapproval activo del mismo plan, reutilizar init_point si está pending
     const existingId = typeof brand.mpPreapprovalId === 'string' ? brand.mpPreapprovalId : '';
@@ -836,15 +836,20 @@ export const startBrandSubscriptionCheckout = onCall(
       }
     }
 
-    const preapproval = await createPendingPreapproval({
-      accessToken: token,
-      reason: `Control+ ${planDisplayName(planId)} — suscripción mensual`,
-      externalReference,
-      payerEmail,
-      amount,
-      backUrl,
-      notificationUrl,
-    });
+    let preapproval;
+    try {
+      preapproval = await createPendingPreapproval({
+        accessToken: token,
+        reason: `Control+ ${planDisplayName(planId)} mensual`,
+        externalReference,
+        payerEmail,
+        amount,
+        backUrl,
+      });
+    } catch (err) {
+      logger.error('createPendingPreapproval failed', err);
+      throw new HttpsError('failed-precondition', mercadopagoUserMessage(err));
+    }
 
     await getFirestore().collection('brands').doc(brandId).update({
       mpPreapprovalId: preapproval.id,
@@ -858,7 +863,10 @@ export const startBrandSubscriptionCheckout = onCall(
         : preapproval.init_point || preapproval.sandbox_init_point;
 
     if (!initPoint) {
-      throw new HttpsError('internal', 'Mercado Pago no devolvió link de pago.');
+      throw new HttpsError(
+        'failed-precondition',
+        'Mercado Pago no devolvió link de pago. Revisá el Access Token y que la app tenga Suscripciones habilitadas.'
+      );
     }
 
     return {
@@ -1111,6 +1119,78 @@ export const adminSetBrandBilling = onCall(
       patch.trialEndsAt = Timestamp.fromDate(new Date(data.trialEndsAtIso));
     }
     await getFirestore().collection('brands').doc(brandId).update(patch);
+    return { ok: true };
+  }
+);
+
+/**
+ * El dueño elimina su cuenta Auth + perfil.
+ * Si es dueño de la marca (y no es Advance), la marca queda inactive y los empleados se desactivan.
+ */
+export const deleteMyAccount = onCall(
+  { region: 'southamerica-east1' },
+  async (request) => {
+    const uid = requireAuthUid(request);
+    const confirm = String((request.data as { confirm?: string })?.confirm || '').trim();
+    if (confirm !== 'ELIMINAR') {
+      throw new HttpsError(
+        'invalid-argument',
+        'Para confirmar, enviá confirm: "ELIMINAR".'
+      );
+    }
+
+    const db = getFirestore();
+    const userRef = db.collection('users').doc(uid);
+    const userSnap = await userRef.get();
+    const profile = userSnap.data() || {};
+    const role = String(profile.role || '');
+    const brandId = typeof profile.brandId === 'string' ? profile.brandId : '';
+
+    if (role === 'super_admin') {
+      throw new HttpsError(
+        'failed-precondition',
+        'Las cuentas de plataforma no se eliminan desde acá.'
+      );
+    }
+
+    if (brandId && brandId !== ADVANCE_BRAND_ID && role === 'owner') {
+      const brandRef = db.collection('brands').doc(brandId);
+      const brandSnap = await brandRef.get();
+      if (brandSnap.exists && brandSnap.data()?.ownerUid === uid) {
+        await brandRef.update({
+          status: 'inactive',
+          subscriptionStatus: 'cancelled',
+          deletedAt: FieldValue.serverTimestamp(),
+          deletedByUid: uid,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+        const members = await db.collection('users').where('brandId', '==', brandId).get();
+        const batch = db.batch();
+        for (const docSnap of members.docs) {
+          if (docSnap.id === uid) continue;
+          batch.update(docSnap.ref, {
+            active: false,
+            updatedAt: FieldValue.serverTimestamp(),
+          });
+        }
+        await batch.commit();
+      }
+    }
+
+    if (userSnap.exists) {
+      await userRef.delete();
+    }
+
+    try {
+      await getAuth().deleteUser(uid);
+    } catch (err) {
+      logger.error('No se pudo borrar Auth user', { uid, err });
+      throw new HttpsError(
+        'internal',
+        'Se limpió el perfil pero no se pudo borrar la sesión Auth. Cerrá sesión y contactá soporte.'
+      );
+    }
+
     return { ok: true };
   }
 );

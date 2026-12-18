@@ -1805,6 +1805,252 @@ table.data-table tr.caja-row-retiro:hover td {
   line-height: 1.45;
 }
 
+/* Confirmación de email (AuthGate) */
+.verify-email-card {
+  text-align: center;
+}
+
+.verify-email-visual {
+  display: flex;
+  justify-content: center;
+  margin: 4px 0 18px;
+}
+
+.verify-email-tips {
+  text-align: left;
+  background: rgba(37, 99, 235, 0.08);
+  border: 1px solid rgba(37, 99, 235, 0.18);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin: 0 0 18px;
+}
+
+.verify-email-tips p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.verify-email-tips code {
+  font-size: 11px;
+  word-break: break-all;
+  color: var(--text);
+}
+
+.verify-email-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.verify-email-actions .btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.verify-email-logout {
+  margin-top: 4px;
+}
+
+.verify-email-msg {
+  margin: 0 0 14px;
+  font-size: 13px;
+  line-height: 1.4;
+  padding: 10px 12px;
+  border-radius: 10px;
+  text-align: left;
+}
+
+.verify-email-msg.is-ok {
+  background: rgba(16, 185, 129, 0.12);
+  color: #047857;
+}
+
+.verify-email-msg.is-warn {
+  background: rgba(245, 158, 11, 0.14);
+  color: #92400e;
+}
+
+.register-plan-options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 18px;
+}
+
+.register-plan-option {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.register-plan-option input {
+  margin-top: 4px;
+}
+
+.register-plan-option.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+.register-plan-option-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.register-plan-option-body strong {
+  font-size: 15px;
+}
+
+.register-plan-price {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.15rem;
+  color: var(--text);
+}
+
+.register-plan-price small {
+  font-size: 0.7em;
+  font-weight: 600;
+  color: var(--muted);
+  margin-left: 4px;
+}
+
+.paywall-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.paywall-actions .btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.checkout-aside .checkout-cart {
+  margin-top: 64px;
+  max-width: 420px;
+}
+
+.checkout-cart-label {
+  margin: 0 0 8px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.checkout-cart h1 {
+  margin: 0 0 8px;
+  font-size: clamp(1.8rem, 3vw, 2.4rem);
+  font-weight: 800;
+}
+
+.checkout-cart-price {
+  margin: 0 0 12px;
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-weight: 800;
+  color: #fff;
+}
+
+.checkout-cart-price small {
+  font-size: 0.55em;
+  font-weight: 600;
+  color: #94a3b8;
+  margin-left: 4px;
+}
+
+.checkout-cart-desc {
+  margin: 0 0 20px;
+  color: #cbd5e1;
+  line-height: 1.45;
+}
+
+.checkout-cart-note {
+  margin-top: 28px;
+  font-size: 13px;
+  color: #94a3b8;
+}
+
+.checkout-cart-note a {
+  color: #93c5fd;
+  text-decoration: underline;
+}
+
+.checkout-mobile-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  background: rgba(37, 99, 235, 0.08);
+  border: 1px solid rgba(37, 99, 235, 0.18);
+}
+
+.checkout-mobile-summary strong {
+  font-size: 15px;
+}
+
+.checkout-mobile-summary span {
+  font-family: var(--font-display);
+  font-weight: 800;
+}
+
+.checkout-mobile-summary small {
+  font-size: 0.7em;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.checkout-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  margin: 0 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: #f8fafc;
+}
+
+.checkout-summary-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.checkout-summary-row span {
+  color: var(--muted);
+}
+
+.checkout-summary-hint {
+  margin: 0 0 16px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+@media (min-width: 960px) {
+  .checkout-mobile-summary {
+    display: none;
+  }
+}
+
 .register-progress {
   display: flex;
   gap: 6px;

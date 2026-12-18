@@ -7,6 +7,7 @@ import {
   LogOut,
   FileText,
   CreditCard,
+  Store,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useBrand } from '../context/BrandContext';
@@ -16,6 +17,7 @@ const ADMIN_NAV = [
   { to: '/admin', label: 'Resumen', icon: LayoutDashboard, end: true },
   { to: '/admin/invoices', label: 'Ventas con factura', icon: FileText },
   { to: '/admin/payments', label: 'Formas de pago', icon: CreditCard },
+  { to: '/admin/branches', label: 'Sucursales', icon: Store },
   { to: '/admin/users', label: 'Usuarios', icon: Users },
 ];
 

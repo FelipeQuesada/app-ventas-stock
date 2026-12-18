@@ -249,6 +249,40 @@ service cloud.firestore {
       allow write: if isSuperAdmin();
     }
 
+    match /branches/{branchId} {
+      allow get: if isAuthenticated()
+        && (
+          isSuperAdmin()
+          || (hasOwnProfile() && resource.data.brandId == userBrandId())
+          || (
+            exists(/databases/$(database)/documents/brands/$(resource.data.brandId))
+            && get(/databases/$(database)/documents/brands/$(resource.data.brandId)).data.ownerUid
+              == request.auth.uid
+          )
+        );
+      allow list: if isAuthenticated()
+        && (
+          isSuperAdmin()
+          || (hasOwnProfile() && resource.data.brandId == userBrandId())
+        );
+      allow create: if isAuthenticated()
+        && request.resource.data.brandId is string
+        && (
+          (isBrandAdmin() && request.resource.data.brandId == userBrandId())
+          || (
+            exists(/databases/$(database)/documents/brands/$(request.resource.data.brandId))
+            && get(/databases/$(database)/documents/brands/$(request.resource.data.brandId)).data.ownerUid
+              == request.auth.uid
+          )
+        );
+      allow update: if isBrandAdmin()
+        && resource.data.brandId == userBrandId()
+        && request.resource.data.brandId == resource.data.brandId;
+      allow delete: if isSuperAdmin()
+        || (isBrandAdmin() && resource.data.brandId == userBrandId()
+            && resource.data.isDefault != true);
+    }
+
     match /subscriptionPayments/{paymentId} {
       allow get, list: if isSuperAdmin()
         || (

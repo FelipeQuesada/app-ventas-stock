@@ -1,76 +1,44 @@
 import { useMemo, useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Eye, EyeOff, ArrowLeft } from 'lucide-react';
-import type { BusinessType, SalesChannel, SellingStatus } from '@advance-coat/shared';
 import { isValidCuitCuil } from '@advance-coat/shared';
 import { useAuth } from '../context/AuthContext';
 import { getAuthErrorMessage, registerBrandOwner } from '../services/auth';
-import { updateBrand } from '../services/brands';
 
-type Step = 1 | 2 | 3;
+type Step = 1 | 2;
 
-const BUSINESS_TYPES: { id: BusinessType; label: string }[] = [
-  { id: 'kiosco', label: 'Kiosco' },
-  { id: 'almacen', label: 'Almacén / despensa' },
-  { id: 'tienda', label: 'Tienda / local' },
-  { id: 'mayorista', label: 'Mayorista' },
-  { id: 'otro', label: 'Otro' },
-];
-
-const SELLING_OPTIONS: { id: SellingStatus; label: string }[] = [
-  { id: 'yes', label: 'Sí, ya vendo' },
-  { id: 'starting', label: 'Estoy arrancando' },
-  { id: 'no', label: 'Todavía no' },
-];
-
-const CHANNELS: { id: SalesChannel; label: string }[] = [
-  { id: 'local', label: 'Local físico' },
-  { id: 'whatsapp', label: 'WhatsApp' },
-  { id: 'instagram', label: 'Instagram / redes' },
-  { id: 'web', label: 'Tienda online' },
-  { id: 'otro', label: 'Otro' },
-];
-
+/** Alta del plan Inicio (prueba 3 meses). Pro/Empresa van a /checkout. */
 export function RegisterPage() {
   const { user, profile, loading, refreshProfile } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const paidPlan = searchParams.get('plan');
   const [step, setStep] = useState<Step>(1);
 
-  // Paso 1
   const [brandName, setBrandName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
 
-  // Paso 2
   const [ownerName, setOwnerName] = useState('');
   const [phone, setPhone] = useState('');
   const [cuit, setCuit] = useState('');
 
-  // Paso 3
-  const [businessType, setBusinessType] = useState<BusinessType | ''>('');
-  const [sellingStatus, setSellingStatus] = useState<SellingStatus | ''>('');
-  const [channels, setChannels] = useState<SalesChannel[]>([]);
-
-  const [brandId, setBrandId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const stepLabel = useMemo(() => {
     if (step === 1) return 'Creá tu cuenta';
-    if (step === 2) return 'Datos de tu marca';
-    return 'Personalizá tu experiencia';
+    return 'Datos de tu marca';
   }, [step]);
 
   if (loading) return <div className="loading-screen">Cargando…</div>;
-  // Solo salimos si ya tiene perfil de marca; si Auth quedó a medias, puede completar acá
-  if (user && profile?.brandId && step !== 3) return <Navigate to="/app" replace />;
-
-  function toggleChannel(id: SalesChannel) {
-    setChannels((prev) => (prev.includes(id) ? prev.filter((c) => c !== id) : [...prev, id]));
+  if (paidPlan === 'pro' || paidPlan === 'enterprise') {
+    return <Navigate to={`/checkout?plan=${paidPlan}`} replace />;
   }
+  if (user && profile?.brandId) return <Navigate to="/app" replace />;
 
   function goNextFromStep1(e: React.FormEvent) {
     e.preventDefault();
@@ -94,7 +62,7 @@ export function RegisterPage() {
     setStep(2);
   }
 
-  async function createAccount(e: React.FormEvent) {
+  async function createTrialAccount(e: React.FormEvent) {
     e.preventDefault();
     setError('');
     if (!ownerName.trim()) {
@@ -109,41 +77,21 @@ export function RegisterPage() {
 
     setSubmitting(true);
     try {
-      const result = await registerBrandOwner({
+      await registerBrandOwner({
         email,
         password,
         ownerName,
         brandName,
+        planId: 'starter',
         phone,
         cuit: cuitTrim || undefined,
       });
       await refreshProfile();
-      setBrandId(result.brandId);
-      setStep(3);
-    } catch (err) {
-      setError(getAuthErrorMessage(err));
-      // Si Auth quedó abierto sin perfil, intentamos reparar
-      await refreshProfile().catch(() => undefined);
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  async function finishOnboarding(skip = false) {
-    setError('');
-    setSubmitting(true);
-    try {
-      if (!skip && brandId) {
-        await updateBrand(brandId, {
-          businessType: businessType || null,
-          sellingStatus: sellingStatus || null,
-          salesChannels: channels.length ? channels : null,
-        });
-      }
-      await refreshProfile();
       navigate('/app', { replace: true });
     } catch (err) {
       setError(getAuthErrorMessage(err));
+      await refreshProfile().catch(() => undefined);
+    } finally {
       setSubmitting(false);
     }
   }
@@ -155,15 +103,18 @@ export function RegisterPage() {
           Control<span>+</span>
         </Link>
         <div className="register-aside-copy">
-          <h1>Creá tu marca y multiplicá el control de tu negocio</h1>
+          <h1>Probá Control+ 3 meses gratis</h1>
           <p>
-            Ventas, stock y caja en un solo lugar. Empezá gratis y sumá empleados cuando los
-            necesites.
+            Plan Inicio: ventas, stock y caja sin tarjeta. Si necesitás equipo y reportes,{' '}
+            <Link to="/checkout?plan=pro" style={{ color: '#93c5fd' }}>
+              contratá Pro
+            </Link>
+            .
           </p>
           <ul className="register-aside-points">
-            <li>Registro en minutos</li>
-            <li>Usuarios y roles por marca</li>
-            <li>Plan gratis para empezar</li>
+            <li>3 meses de prueba sin tarjeta</li>
+            <li>1 usuario (dueño)</li>
+            <li>Hasta 300 productos</li>
           </ul>
         </div>
       </aside>
@@ -176,9 +127,10 @@ export function RegisterPage() {
           <div className="register-progress" aria-hidden>
             <span className={step >= 1 ? 'is-on' : ''} />
             <span className={step >= 2 ? 'is-on' : ''} />
-            <span className={step >= 3 ? 'is-on' : ''} />
           </div>
-          <p className="register-step-meta">Paso {step} de 3 · {stepLabel}</p>
+          <p className="register-step-meta">
+            Paso {step} de 2 · {stepLabel}
+          </p>
 
           <AnimatePresence mode="wait">
             {step === 1 && (
@@ -190,11 +142,11 @@ export function RegisterPage() {
                 transition={{ duration: 0.2 }}
                 onSubmit={goNextFromStep1}
               >
-                <h2>¡Creá tu Control+</h2>
-                <p className="subtitle">Solo necesitás el nombre de tu marca y tu email.</p>
+                <h2>Plan Inicio</h2>
+                <p className="subtitle">Nombre de tu marca y tu email para empezar la prueba.</p>
 
                 <div className="field">
-                  <label htmlFor="brandName">Nombre de tu marca (lo podés modificar más tarde)</label>
+                  <label htmlFor="brandName">Nombre de tu marca</label>
                   <input
                     id="brandName"
                     value={brandName}
@@ -249,15 +201,13 @@ export function RegisterPage() {
                     checked={acceptedTerms}
                     onChange={(e) => setAcceptedTerms(e.target.checked)}
                   />
-                  <span>
-                    Al continuar, aceptás los términos de uso de Control+.
-                  </span>
+                  <span>Al continuar, aceptás los términos de uso de Control+.</span>
                 </label>
 
                 {error && <p className="error-text">{error}</p>}
 
                 <button className="btn btn-primary" type="submit" style={{ width: '100%' }}>
-                  Crear marca gratis
+                  Continuar
                 </button>
               </motion.form>
             )}
@@ -269,7 +219,7 @@ export function RegisterPage() {
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -16 }}
                 transition={{ duration: 0.2 }}
-                onSubmit={(e) => void createAccount(e)}
+                onSubmit={(e) => void createTrialAccount(e)}
               >
                 <button
                   type="button"
@@ -281,10 +231,8 @@ export function RegisterPage() {
                 >
                   <ArrowLeft size={16} /> Volver
                 </button>
-                <h2>Contanos un poco más</h2>
-                <p className="subtitle">
-                  Estos datos ayudan a configurar tu marca. El CUIT/CUIL es opcional.
-                </p>
+                <h2>Datos de tu marca</h2>
+                <p className="subtitle">Tu nombre y un contacto. El CUIT/CUIL es opcional.</p>
 
                 <div className="field">
                   <label htmlFor="ownerName">Tu nombre</label>
@@ -328,98 +276,16 @@ export function RegisterPage() {
                   disabled={submitting}
                   style={{ width: '100%' }}
                 >
-                  {submitting ? 'Creando tu marca…' : 'Continuar'}
+                  {submitting ? 'Creando tu marca…' : 'Empezar prueba gratis'}
                 </button>
               </motion.form>
-            )}
-
-            {step === 3 && (
-              <motion.div
-                key="step3"
-                initial={{ opacity: 0, x: 16 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -16 }}
-                transition={{ duration: 0.2 }}
-              >
-                <h2>Personalizá tu experiencia</h2>
-                <p className="subtitle">
-                  Respuestas cortas para adaptar Control+ a tu negocio. Podés omitir este paso.
-                </p>
-
-                <fieldset className="register-fieldset">
-                  <legend>¿Qué tipo de negocio tenés?</legend>
-                  <div className="register-chips">
-                    {BUSINESS_TYPES.map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        className={`register-chip ${businessType === opt.id ? 'is-active' : ''}`}
-                        onClick={() => setBusinessType(opt.id)}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </fieldset>
-
-                <fieldset className="register-fieldset">
-                  <legend>¿Ya estás vendiendo?</legend>
-                  <div className="register-chips">
-                    {SELLING_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        className={`register-chip ${sellingStatus === opt.id ? 'is-active' : ''}`}
-                        onClick={() => setSellingStatus(opt.id)}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </fieldset>
-
-                <fieldset className="register-fieldset">
-                  <legend>¿Por dónde vendés? (podés elegir varias)</legend>
-                  <div className="register-chips">
-                    {CHANNELS.map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        className={`register-chip ${channels.includes(opt.id) ? 'is-active' : ''}`}
-                        onClick={() => toggleChannel(opt.id)}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </fieldset>
-
-                {error && <p className="error-text">{error}</p>}
-
-                <button
-                  className="btn btn-primary"
-                  type="button"
-                  disabled={submitting}
-                  style={{ width: '100%' }}
-                  onClick={() => void finishOnboarding(false)}
-                >
-                  {submitting ? 'Entrando…' : 'Empezar a usar Control+'}
-                </button>
-                <button
-                  className="btn btn-ghost"
-                  type="button"
-                  disabled={submitting}
-                  style={{ width: '100%', marginTop: 8 }}
-                  onClick={() => void finishOnboarding(true)}
-                >
-                  Omitir por ahora
-                </button>
-              </motion.div>
             )}
           </AnimatePresence>
 
           {step === 1 && (
             <p className="muted register-footer-link">
+              ¿Querés Pro o Empresa? <Link to="/checkout?plan=pro">Ir al checkout</Link>
+              <br />
               ¿Sos empleado? <Link to="/join">Unite con el código de tu marca</Link>
               <br />
               ¿Ya tenés cuenta? <Link to="/login">Iniciar sesión</Link>

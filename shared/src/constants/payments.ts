@@ -31,8 +31,11 @@ export const STANDARD_PAYMENT_METHODS: PaymentMethodOption[] = [
   { value: 'mercado_pago', label: 'Mercado Pago', icon: 'account-balance' },
 ];
 
-/** Plan gratis: solo transferencia genérica */
+/** Plan Inicio / prueba: medios básicos para operar el local */
 export const FREE_PAYMENT_METHODS: PaymentMethodOption[] = [
+  { value: 'efectivo', label: 'Efectivo', icon: 'payments' },
+  { value: 'debito', label: 'Débito', icon: 'credit-card' },
+  { value: 'credito', label: 'Crédito', icon: 'credit-card' },
   { value: 'transferencia', label: 'Transferencia', icon: 'account-balance' },
 ];
 
@@ -121,8 +124,8 @@ export function getPaymentMethodAlias(
  * Métodos de pago visibles para la marca.
  * - Si la marca guardó `paymentMethods` personalizados (Advance o Pro+), se usa esa lista.
  * - Advance sin lista personalizada: catálogo nominado histórico.
- * - Gratis: solo Transferencia.
- * - Pro+: estándar (o subset guardado en brand.paymentMethodIds).
+ * - Inicio: efectivo, débito, crédito y transferencia.
+ * - Pro+: estándar completo (o subset guardado en brand.paymentMethodIds).
  */
 export function getPaymentMethodsForBrand(input: {
   brandId?: string | null;

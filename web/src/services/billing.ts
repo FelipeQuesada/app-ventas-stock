@@ -7,6 +7,26 @@ function billingFunctions() {
   return getFunctions(app, 'southamerica-east1');
 }
 
+/** Extrae mensaje usable de errores de Cloud Functions (evita solo "INTERNAL"). */
+export function getCallableErrorMessage(err: unknown, fallback = 'Ocurrió un error'): string {
+  const e = err as {
+    code?: string;
+    message?: string;
+    details?: unknown;
+    customData?: { message?: string };
+  };
+  const msg = (e?.message || '').trim();
+  if (msg && !/^internal$/i.test(msg) && !/functions\/internal/i.test(msg)) {
+    // Firebase a veces prefija "FirebaseError: "
+    return msg.replace(/^FirebaseError:\s*/i, '');
+  }
+  if (typeof e?.details === 'string' && e.details.trim()) return e.details.trim();
+  if (typeof e?.customData?.message === 'string' && e.customData.message.trim()) {
+    return e.customData.message.trim();
+  }
+  return fallback;
+}
+
 export async function fetchPublicPlansConfig(): Promise<{
   currency: 'ARS';
   prices: { pro: number; enterprise: number };
@@ -71,6 +91,12 @@ export async function adminSetBrandBilling(input: {
 }): Promise<void> {
   const fn = httpsCallable(billingFunctions(), 'adminSetBrandBilling');
   await fn(input);
+}
+
+/** Borra la cuenta del usuario logueado (y desactiva la marca si es dueño). */
+export async function deleteMyAccount(): Promise<void> {
+  const fn = httpsCallable(billingFunctions(), 'deleteMyAccount');
+  await fn({ confirm: 'ELIMINAR' });
 }
 
 export async function listBrandSubscriptionPayments(

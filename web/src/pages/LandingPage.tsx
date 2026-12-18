@@ -80,7 +80,7 @@ const PLANS: LandingPlan[] = [
     ],
     cta: 'Contratar Pro',
     popular: true,
-    href: '/register',
+    href: '/checkout?plan=pro',
   },
   {
     id: 'empresa',
@@ -98,7 +98,7 @@ const PLANS: LandingPlan[] = [
     ],
     cta: 'Contratar Empresa',
     popular: false,
-    href: '/register',
+    href: '/checkout?plan=enterprise',
   },
   {
     id: 'medida',
@@ -670,8 +670,8 @@ export function LandingPage() {
             <div className="lp-eyebrow">Planes</div>
             <h2 className="lp-section-title">Probá Control+ gratis durante 3 meses</h2>
             <p className="lp-section-sub">
-              Inicio te deja operar el local sin tarjeta. Pro y Empresa se contratan con cobro
-              mensual por Mercado Pago cuando necesites más alcance.
+              Inicio es la prueba sin tarjeta. Pro y Empresa van a un checkout con Mercado Pago:
+              elegís el plan, cargás tus datos y pagás antes de operar.
             </p>
           </div>
 
@@ -795,8 +795,8 @@ export function LandingPage() {
           </div>
 
           <p className="lp-note">
-            Precios en pesos argentinos (ARS). La prueba de Inicio dura 3 meses calendario y no
-            pide tarjeta. Pro y Empresa se contratan con suscripción mensual por Mercado Pago.
+            Precios en pesos argentinos (ARS). La prueba de Inicio dura 3 meses y no pide tarjeta.
+            Pro y Empresa se contratan en el checkout con suscripción mensual por Mercado Pago.
             El plan A medida se coordina por WhatsApp.
           </p>
         </div>
@@ -821,10 +821,11 @@ export function LandingPage() {
               </p>
             </details>
             <details>
-              <summary>¿Las estadísticas vienen en el gratis?</summary>
+              <summary>¿Cómo contrato Pro o Empresa?</summary>
               <p>
-                No. Inicio te deja operar el día a día. Las estadísticas avanzadas, exports y avisos
-                por Telegram se desbloquean en Pro.
+                Tocás el plan en la landing, entrás al checkout, confirmás precio y condiciones,
+                completás los datos de tu marca y pagás con Mercado Pago. Recién con el primer pago
+                queda operativa.
               </p>
             </details>
             <details>

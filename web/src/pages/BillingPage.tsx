@@ -13,10 +13,13 @@ import { useAuth } from '../context/AuthContext';
 import { useBrand } from '../context/BrandContext';
 import {
   cancelSubscription,
+  deleteMyAccount,
   fetchPublicPlansConfig,
+  getCallableErrorMessage,
   listBrandSubscriptionPayments,
   startSubscriptionCheckout,
 } from '../services/billing';
+import { signOutUser } from '../services/auth';
 
 export function BillingPage() {
   const { user } = useAuth();
@@ -76,8 +79,26 @@ export function BillingPage() {
       );
       window.location.href = result.initPoint;
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo iniciar el pago');
+      setError(getCallableErrorMessage(err, 'No se pudo iniciar el pago'));
     } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleDeleteAccount() {
+    const typed = window.prompt(
+      'Esto elimina tu usuario y desactiva la marca. Los empleados quedan sin acceso.\n\nEscribí ELIMINAR para confirmar:'
+    );
+    if (typed !== 'ELIMINAR') return;
+    setBusy('delete');
+    setError('');
+    setMessage('');
+    try {
+      await deleteMyAccount();
+      await signOutUser();
+      window.location.href = '/';
+    } catch (err) {
+      setError(getCallableErrorMessage(err, 'No se pudo eliminar la cuenta'));
       setBusy(null);
     }
   }
@@ -224,7 +245,7 @@ export function BillingPage() {
         </div>
       )}
 
-      <div className="card">
+      <div className="card" style={{ marginBottom: 16 }}>
         <h3 className="card-title">Historial de pagos</h3>
         {payments.length === 0 ? (
           <p className="muted" style={{ margin: 0 }}>
@@ -244,6 +265,24 @@ export function BillingPage() {
           </ul>
         )}
       </div>
+
+      {isBrandAdmin ? (
+        <div className="card" style={{ borderColor: 'rgba(239, 68, 68, 0.35)' }}>
+          <h3 className="card-title">Zona de peligro</h3>
+          <p className="muted" style={{ margin: '0 0 12px' }}>
+            Eliminar cuenta borra tu usuario y desactiva la marca. No se puede deshacer desde la
+            app.
+          </p>
+          <button
+            type="button"
+            className="btn btn-danger"
+            disabled={!!busy}
+            onClick={() => void handleDeleteAccount()}
+          >
+            {busy === 'delete' ? 'Eliminando…' : 'Eliminar cuenta'}
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

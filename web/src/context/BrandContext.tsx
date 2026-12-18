@@ -6,7 +6,7 @@ import React, {
   useMemo,
   useState,
 } from 'react';
-import type { Brand } from '@advance-coat/shared';
+import type { Brand, Branch } from '@advance-coat/shared';
 import {
   DEFAULT_BRAND_ID,
   evaluateBrandEntitlement,
@@ -18,7 +18,13 @@ import {
 } from '@advance-coat/shared';
 import { useAuth } from './AuthContext';
 import { getBrand } from '../services/brands';
-import { setActiveBrandId, setActiveBrandMeta } from '../lib/brandScope';
+import { ensureDefaultBranch, listBranches } from '../services/branches';
+import {
+  readStoredBranchId,
+  setActiveBrandId,
+  setActiveBrandMeta,
+  setActiveBranchId,
+} from '../lib/brandScope';
 import { invalidateProductsCache } from '../services/products';
 
 const BRAND_SESSION_KEY = 'controlplus.activeBrandId';
@@ -42,6 +48,10 @@ function writeStoredBrandId(brandId: string | null) {
 
 interface BrandContextType {
   brand: Brand | null;
+  branches: Branch[];
+  activeBranch: Branch | null;
+  /** null = todas (solo admin/dueño) */
+  activeBranchId: string | null;
   loading: boolean;
   error: string | null;
   limits: PlanLimits;
@@ -50,6 +60,7 @@ interface BrandContextType {
   isBrandAdmin: boolean;
   isSuperAdmin: boolean;
   refreshBrand: () => Promise<void>;
+  setBranch: (branchId: string | null) => void;
   /** Super admin puede fijar temporalmente una marca para operar */
   enterBrand: (brandId: string) => Promise<void>;
   exitBrand: () => void;
@@ -64,6 +75,9 @@ const defaultEntitlement = evaluateBrandEntitlement({
 
 const BrandContext = createContext<BrandContextType>({
   brand: null,
+  branches: [],
+  activeBranch: null,
+  activeBranchId: null,
   loading: false,
   error: null,
   limits: defaultLimits,
@@ -72,6 +86,7 @@ const BrandContext = createContext<BrandContextType>({
   isBrandAdmin: false,
   isSuperAdmin: false,
   refreshBrand: async () => {},
+  setBranch: () => {},
   enterBrand: async () => {},
   exitBrand: () => {},
 });
@@ -79,6 +94,8 @@ const BrandContext = createContext<BrandContextType>({
 export function BrandProvider({ children }: { children: React.ReactNode }) {
   const { profile, loading: authLoading } = useAuth();
   const [brand, setBrand] = useState<Brand | null>(null);
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [activeBranchIdState, setActiveBranchIdState] = useState<string | null>(null);
   // true hasta el primer resolve: evita redirigir a /platform en el primer paint
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -91,8 +108,11 @@ export function BrandProvider({ children }: { children: React.ReactNode }) {
     if (authLoading) return;
     if (!profile) {
       setBrand(null);
+      setBranches([]);
+      setActiveBranchIdState(null);
       setActiveBrandId(null);
       setActiveBrandMeta(null);
+      setActiveBranchId(null);
       setError(null);
       setLoading(false);
       return;
@@ -109,8 +129,11 @@ export function BrandProvider({ children }: { children: React.ReactNode }) {
 
     if (!brandId) {
       setBrand(null);
+      setBranches([]);
+      setActiveBranchIdState(null);
       setActiveBrandId(null);
       setActiveBrandMeta(null);
+      setActiveBranchId(null);
       setError(null);
       setLoading(false);
       return;
@@ -129,16 +152,45 @@ export function BrandProvider({ children }: { children: React.ReactNode }) {
           logoUrl: b.logoUrl,
           email: b.email,
         });
+        const defaultBranch = await ensureDefaultBranch(b.id);
+        let list = await listBranches(b.id);
+        if (list.length === 0) list = [defaultBranch];
+        setBranches(list);
+
+        const stored = readStoredBranchId();
+        const profileBranch = profile.branchId || null;
+        const canPickAll = isBrandAdminRole(profile.role) || superAdmin;
+        let nextBranch: string | null = null;
+        if (!canPickAll) {
+          nextBranch =
+            (profileBranch && list.some((x) => x.id === profileBranch)
+              ? profileBranch
+              : null) ||
+            list.find((x) => x.isDefault)?.id ||
+            list[0]?.id ||
+            null;
+        } else if (stored && list.some((x) => x.id === stored)) {
+          nextBranch = stored;
+        } else if (profileBranch && list.some((x) => x.id === profileBranch)) {
+          nextBranch = profileBranch;
+        } else {
+          nextBranch = list.find((x) => x.isDefault)?.id || list[0]?.id || null;
+        }
+        setActiveBranchIdState(nextBranch);
+        setActiveBranchId(nextBranch);
         setError(null);
       } else if (!superAdmin) {
         // Mantener el brandId del perfil aunque el doc no exista aún
         setBrand(null);
+        setBranches([]);
         setActiveBrandMeta({ id: brandId, name: brandId === DEFAULT_BRAND_ID ? 'Advance Coat' : brandId });
         setError(null);
       } else {
         setBrand(null);
+        setBranches([]);
         setActiveBrandId(null);
         setActiveBrandMeta(null);
+        setActiveBranchId(null);
         writeStoredBrandId(null);
         setOverrideBrandId(null);
         setError('No se encontró la marca');
@@ -146,6 +198,7 @@ export function BrandProvider({ children }: { children: React.ReactNode }) {
       invalidateProductsCache();
     } catch (err) {
       setBrand(null);
+      setBranches([]);
       // No forzar Advance: empleados de otras marcas quedarían sin datos
       setActiveBrandId(superAdmin ? null : brandId);
       setActiveBrandMeta(
@@ -179,9 +232,22 @@ export function BrandProvider({ children }: { children: React.ReactNode }) {
     writeStoredBrandId(null);
     setOverrideBrandId(null);
     setBrand(null);
+    setBranches([]);
+    setActiveBranchIdState(null);
     setActiveBrandId(null);
     setActiveBrandMeta(null);
+    setActiveBranchId(null);
   }, []);
+
+  const setBranch = useCallback(
+    (branchId: string | null) => {
+      if (!isBrandAdmin && branchId === null) return;
+      if (branchId && !branches.some((b) => b.id === branchId)) return;
+      setActiveBranchIdState(branchId);
+      setActiveBranchId(branchId);
+    },
+    [branches, isBrandAdmin]
+  );
 
   const entitlement = useMemo(
     () =>
@@ -196,9 +262,17 @@ export function BrandProvider({ children }: { children: React.ReactNode }) {
     [entitlement]
   );
 
+  const activeBranch = useMemo(
+    () => branches.find((b) => b.id === activeBranchIdState) || null,
+    [branches, activeBranchIdState]
+  );
+
   const value = useMemo(
     () => ({
       brand,
+      branches,
+      activeBranch,
+      activeBranchId: activeBranchIdState,
       loading,
       error,
       limits,
@@ -207,10 +281,26 @@ export function BrandProvider({ children }: { children: React.ReactNode }) {
       isBrandAdmin,
       isSuperAdmin,
       refreshBrand: load,
+      setBranch,
       enterBrand,
       exitBrand,
     }),
-    [brand, loading, error, limits, entitlement, isBrandAdmin, isSuperAdmin, load, enterBrand, exitBrand]
+    [
+      brand,
+      branches,
+      activeBranch,
+      activeBranchIdState,
+      loading,
+      error,
+      limits,
+      entitlement,
+      isBrandAdmin,
+      isSuperAdmin,
+      load,
+      setBranch,
+      enterBrand,
+      exitBrand,
+    ]
   );
 
   return <BrandContext.Provider value={value}>{children}</BrandContext.Provider>;

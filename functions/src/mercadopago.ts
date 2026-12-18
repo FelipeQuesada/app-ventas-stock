@@ -56,9 +56,39 @@ async function mpFetch<T>(
   }
   if (!res.ok) {
     logger.error('Mercado Pago API error', { path, status: res.status, body });
-    throw new Error(`Mercado Pago ${res.status}: ${typeof body === 'string' ? body : JSON.stringify(body)}`);
+    const detail =
+      body && typeof body === 'object' && body !== null && 'message' in body
+        ? String((body as { message?: unknown }).message || '')
+        : typeof body === 'string'
+          ? body
+          : JSON.stringify(body);
+    const err = new Error(
+      `Mercado Pago ${res.status}: ${detail || res.statusText || 'error'}`
+    ) as Error & { status?: number; mpBody?: unknown };
+    err.status = res.status;
+    err.mpBody = body;
+    throw err;
   }
   return body as T;
+}
+
+/** Mensaje legible para el cliente (callable). */
+export function mercadopagoUserMessage(err: unknown): string {
+  const status = (err as { status?: number })?.status;
+  const raw = err instanceof Error ? err.message : String(err);
+  if (status === 401 || /Mercado Pago 401/i.test(raw)) {
+    return (
+      'Mercado Pago rechazó el Access Token (401). En Developers → Tu aplicación → Credenciales, ' +
+      'copiá el Access Token de prueba (TEST-…) o producción y actualizá el secreto MP_ACCESS_TOKEN.'
+    );
+  }
+  if (status === 400 || /Mercado Pago 400/i.test(raw)) {
+    return `Mercado Pago rechazó la suscripción: ${raw.replace(/^Mercado Pago \d+:\s*/i, '')}`;
+  }
+  if (/Mercado Pago \d+/i.test(raw)) {
+    return raw;
+  }
+  return 'No se pudo crear el checkout en Mercado Pago. Reintentá en unos minutos.';
 }
 
 export function isSandboxToken(accessToken: string): boolean {
@@ -79,8 +109,10 @@ export async function createPendingPreapproval(input: {
   backUrl: string;
   notificationUrl?: string;
 }): Promise<MpPreapproval> {
+  // reason máx. 60 caracteres según docs MP
+  const reason = input.reason.trim().slice(0, 60);
   const payload: Record<string, unknown> = {
-    reason: input.reason,
+    reason,
     external_reference: input.externalReference.slice(0, 255),
     payer_email: input.payerEmail,
     auto_recurring: {
@@ -92,10 +124,8 @@ export async function createPendingPreapproval(input: {
     back_url: input.backUrl,
     status: 'pending',
   };
-  if (input.notificationUrl) {
-    // Algunas cuentas aceptan notification_url en preapproval; si falla, el webhook de la app alcanza.
-    payload.notification_url = input.notificationUrl;
-  }
+  // No enviar notification_url: las suscripciones usan webhooks de la app en Developers.
+  void input.notificationUrl;
   return mpFetch<MpPreapproval>(input.accessToken, '/preapproval', {
     method: 'POST',
     body: JSON.stringify(payload),

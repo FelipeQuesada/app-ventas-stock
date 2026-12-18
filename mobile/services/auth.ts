@@ -267,12 +267,13 @@ export async function createUserProfile(
   });
 }
 
-/** Registro de marca con plan gratis (starter). */
+/** Registro de marca pendiente de pago (Pro/Empresa). */
 export async function registerBrandOwner(input: {
   email: string;
   password: string;
   ownerName: string;
   brandName: string;
+  planId?: 'pro' | 'enterprise';
   phone?: string;
   cuit?: string;
 }): Promise<{ user: User; brandId: string }> {
@@ -336,12 +337,19 @@ export async function registerBrandOwner(input: {
     slug = `${slug}-${Date.now().toString(36).slice(-4)}`;
   }
 
+  const selectedPlan: 'starter' | 'pro' | 'enterprise' =
+    input.planId === 'enterprise'
+      ? 'enterprise'
+      : input.planId === 'pro'
+        ? 'pro'
+        : 'starter';
+  const isPaidSignup = selectedPlan === 'pro' || selectedPlan === 'enterprise';
   const brand = await createBrand({
     name: brandName,
     slug,
     ownerUid: user.uid,
-    planId: 'starter',
-    status: 'active',
+    planId: selectedPlan,
+    status: isPaidSignup ? 'past_due' : 'trial',
     phone: input.phone,
     email,
     cuit: input.cuit,

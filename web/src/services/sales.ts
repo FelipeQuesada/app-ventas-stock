@@ -61,6 +61,7 @@ function mapSale(id: string, data: Record<string, unknown>): Sale {
     createdBy: data.createdBy as string,
     createdByName: data.createdByName as string | undefined,
     createdAt: (data.createdAt as Timestamp)?.toDate?.() ?? new Date(),
+    branchId: typeof data.branchId === 'string' ? data.branchId : undefined,
   };
 }
 
@@ -75,7 +76,8 @@ export async function getSales(): Promise<Sale[]> {
       console.warn('Venta ilegible omitida', d.id, error);
     }
   }
-  return sales;
+  const { filterByActiveBranch } = await import('../lib/brandQuery');
+  return filterByActiveBranch(sales);
 }
 
 /** Ventas donde el cliente pidió factura y aún no se marcó como emitida. */
@@ -122,8 +124,10 @@ export async function getSalesByDateRange(start: Date, end: Date): Promise<Sale[
       console.warn('Venta ilegible omitida', d.id, error);
     }
   }
+  const { filterByActiveBranch } = await import('../lib/brandQuery');
+  const scoped = filterByActiveBranch(sales);
   // Si listByBrand cayó a solo brandId (sin índice de fechas), filtramos acá
-  return sales
+  return scoped
     .filter((s) => s.date >= start && s.date <= end)
     .sort((a, b) => b.date.getTime() - a.date.getTime());
 }

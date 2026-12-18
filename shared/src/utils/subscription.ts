@@ -301,6 +301,26 @@ export function canInviteOrActivateUser(
   return { ok: true };
 }
 
+export function canCreateBranch(
+  entitlement: BrandEntitlement,
+  currentBranchCount: number
+): { ok: boolean; message?: string } {
+  if (!entitlement.canWrite) {
+    return { ok: false, message: 'Tu plan está en modo consulta. No podés crear sucursales.' };
+  }
+  const max = entitlement.limits.maxBranches;
+  if (max != null && currentBranchCount >= max) {
+    return {
+      ok: false,
+      message:
+        max <= 1
+          ? 'El plan Inicio incluye una sola sucursal. Pasá a Pro para sumar locales.'
+          : `Alcanzaste el máximo de ${max} sucursales de tu plan.`,
+    };
+  }
+  return { ok: true };
+}
+
 export function resolveBrandStatusAfterEvaluation(
   entitlement: BrandEntitlement
 ): BrandStatus {

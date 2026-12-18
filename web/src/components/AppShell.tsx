@@ -84,7 +84,16 @@ function roleLabel(role: string | undefined): string {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { profile } = useAuth();
-  const { brand, isBrandAdmin, isSuperAdmin, limits, exitBrand } = useBrand();
+  const {
+    brand,
+    branches,
+    activeBranchId,
+    setBranch,
+    isBrandAdmin,
+    isSuperAdmin,
+    limits,
+    exitBrand,
+  } = useBrand();
   const location = useLocation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -159,6 +168,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <X size={20} />
           </button>
         </div>
+
+        {branches.length > 0 ? (
+          <div style={{ padding: '0 16px 12px' }}>
+            <label className="muted" style={{ display: 'block', fontSize: 12, marginBottom: 4 }}>
+              Sucursal
+            </label>
+            <select
+              className="select-input"
+              value={activeBranchId || ''}
+              onChange={(e) => setBranch(e.target.value || null)}
+              disabled={!isBrandAdmin && branches.length <= 1}
+              aria-label="Sucursal activa"
+            >
+              {isBrandAdmin && branches.length > 1 ? (
+                <option value="">Todas</option>
+              ) : null}
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
 
         <nav className="sidebar-nav">
           {drawerItems.map((item) => {

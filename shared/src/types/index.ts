@@ -146,6 +146,20 @@ export type BuiltinPaymentMethod =
 
 export type PaymentMethod = BuiltinPaymentMethod | (string & {});
 
+/** Sucursal operativa dentro de una marca (mismo plan / misma cuenta). */
+export interface Branch {
+  id: string;
+  brandId: string;
+  name: string;
+  /** Sucursal por defecto creada automáticamente */
+  isDefault?: boolean;
+  address?: string;
+  phone?: string;
+  active?: boolean;
+  createdAt?: Date;
+  updatedAt?: Date;
+}
+
 export interface UserProfile {
   uid: string;
   email: string;
@@ -153,6 +167,8 @@ export interface UserProfile {
   role: UserRole;
   /** Marca a la que pertenece. Null solo para super_admin. */
   brandId?: string | null;
+  /** Sucursal asignada (empleados). Dueño/admin pueden cambiar la activa en sesión. */
+  branchId?: string | null;
   photoUrl?: string;
   /** false = desactivado o pendiente de aprobación */
   active?: boolean;
@@ -253,6 +269,8 @@ export interface Sale {
   amountPaid?: number;
   change?: number;
   customerCount: number;
+  /** Sucursal que registró la venta (si aplica) */
+  branchId?: string;
   /** El cliente pidió factura */
   wantsInvoice?: boolean;
   /** Admin ya emitió / gestionó la factura */

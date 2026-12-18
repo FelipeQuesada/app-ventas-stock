@@ -55,8 +55,9 @@ export function PaymentMethodsEditor({
       <div className="card" style={{ marginBottom: 20 }}>
         <h3 className="card-title">Formas de pago</h3>
         <p className="muted" style={{ marginTop: 0 }}>
-          En el plan Inicio solo está disponible <strong>Transferencia</strong>. Pasá a Pro para
-          agregar o quitar formas de pago.
+          En el plan Inicio podés cobrar con <strong>Efectivo</strong>, <strong>Débito</strong>,{' '}
+          <strong>Crédito</strong> y <strong>Transferencia</strong>. Pasá a Pro para agregar o
+          quitar formas de pago (QR, Mercado Pago, alias propios, etc.).
         </p>
       </div>
     );

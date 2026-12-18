@@ -6,6 +6,7 @@ import {
   sendEmailVerification,
   updatePassword,
   getAuth,
+  type ActionCodeSettings,
   type User,
 } from 'firebase/auth';
 import {
@@ -103,6 +104,7 @@ function mapProfile(
     name: data.name as string,
     role,
     brandId: (data.brandId as string | null | undefined) ?? null,
+    branchId: (data.branchId as string | null | undefined) ?? null,
     photoUrl: (data.photoUrl as string) || undefined,
     pendingApproval,
     // Pendientes quedan inactivos hasta que el admin valide
@@ -274,13 +276,15 @@ export async function createUserProfile(
   user: User,
   name: string,
   role: UserRole = 'employee',
-  brandId?: string | null
+  brandId?: string | null,
+  branchId?: string | null
 ) {
   await setDoc(doc(db, 'users', user.uid), {
     email: user.email ?? '',
     name,
     role,
     brandId: brandId === undefined ? null : brandId,
+    branchId: branchId === undefined ? null : branchId,
     active: true,
     createdAt: serverTimestamp(),
   });
@@ -308,18 +312,23 @@ export async function ensureUserProfile(user: User, name?: string): Promise<User
   return profile;
 }
 
-/** Registro público: crea marca + dueño con prueba Inicio 3 meses. */
+/**
+ * Registro público de marca + dueño.
+ * - starter → trial 3 meses (sin cobro)
+ * - pro/enterprise → past_due hasta el primer pago de Mercado Pago
+ */
 export async function registerBrandOwner(input: {
   email: string;
   password: string;
   ownerName: string;
   brandName: string;
+  planId?: 'starter' | 'pro' | 'enterprise';
   phone?: string;
   cuit?: string;
   businessType?: string;
   sellingStatus?: string;
   salesChannels?: string[];
-}): Promise<{ user: User; brandId: string }> {
+}): Promise<{ user: User; brandId: string; planId: 'starter' | 'pro' | 'enterprise' }> {
   const brandName = input.brandName.trim();
   if (brandName.length < 2) {
     throw accessError('auth/invalid-email', 'El nombre de la marca es demasiado corto.');
@@ -381,10 +390,18 @@ export async function registerBrandOwner(input: {
 
   if (!user) throw new Error('No se pudo crear la sesión');
 
+  const selectedPlan: 'starter' | 'pro' | 'enterprise' =
+    input.planId === 'enterprise'
+      ? 'enterprise'
+      : input.planId === 'pro'
+        ? 'pro'
+        : 'starter';
+  const isPaidSignup = selectedPlan === 'pro' || selectedPlan === 'enterprise';
+
   // Ya tiene perfil completo
   const already = await getUserProfile(user.uid);
   if (already?.brandId) {
-    return { user, brandId: already.brandId };
+    return { user, brandId: already.brandId, planId: selectedPlan };
   }
 
   // Marca huérfana del mismo dueño
@@ -402,7 +419,7 @@ export async function registerBrandOwner(input: {
       },
       { merge: true }
     );
-    return { user, brandId: owned.id };
+    return { user, brandId: owned.id, planId: selectedPlan };
   }
 
   let slug = slugifyBrandName(brandName);
@@ -417,8 +434,8 @@ export async function registerBrandOwner(input: {
     name: brandName,
     slug,
     ownerUid: user.uid,
-    planId: 'starter',
-    status: 'trial',
+    planId: selectedPlan,
+    status: isPaidSignup ? 'past_due' : 'trial',
     phone: input.phone,
     email,
     cuit: input.cuit,
@@ -427,6 +444,7 @@ export async function registerBrandOwner(input: {
     salesChannels: input.salesChannels,
   });
 
+  // Primero el perfil (las rules de sucursales necesitan al dueño en /users)
   await setDoc(doc(db, 'users', user.uid), {
     email: (user.email ?? email).toLowerCase(),
     name: input.ownerName.trim(),
@@ -436,9 +454,23 @@ export async function registerBrandOwner(input: {
     createdAt: serverTimestamp(),
   });
 
+  let branchId: string | null = null;
+  try {
+    const { ensureDefaultBranch } = await import('./branches');
+    const defaultBranch = await ensureDefaultBranch(brand.id);
+    branchId = defaultBranch.id;
+    await setDoc(
+      doc(db, 'users', user.uid),
+      { branchId: defaultBranch.id },
+      { merge: true }
+    );
+  } catch {
+    // No bloquear el alta si aún faltan rules de branches publicadas
+  }
+
   try {
     if (!user.emailVerified) {
-      await sendEmailVerification(user);
+      await sendEmailVerification(user, getVerificationActionCodeSettings());
     }
   } catch {
     // No bloquear el alta si falla el correo; AuthGate pedirá reenvío.
@@ -449,14 +481,27 @@ export async function registerBrandOwner(input: {
     throw new Error('La marca se creó pero no pudimos leer tu perfil. Tocá reintentar o recargá.');
   }
 
-  return { user, brandId: brand.id };
+  void branchId;
+  return { user, brandId: brand.id, planId: selectedPlan };
+}
+
+/** Tras verificar, Firebase redirige de vuelta a la app (dominio autorizado en Console). */
+function getVerificationActionCodeSettings(): ActionCodeSettings {
+  const origin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'https://controlmas.com.ar';
+  return {
+    url: `${origin}/app`,
+    handleCodeInApp: false,
+  };
 }
 
 export async function resendVerificationEmail(): Promise<void> {
   const user = auth.currentUser;
   if (!user) throw new Error('No hay sesión activa.');
   if (user.emailVerified) return;
-  await sendEmailVerification(user);
+  await sendEmailVerification(user, getVerificationActionCodeSettings());
 }
 
 /** Empleado se registra con el código de la marca y queda pendiente de aprobación. */
@@ -520,11 +565,15 @@ export async function registerEmployeeWithInviteCode(input: {
     );
   }
 
+  const { ensureDefaultBranch } = await import('./branches');
+  const defaultBranch = await ensureDefaultBranch(brand.id);
+
   await setDoc(doc(db, 'users', user.uid), {
     email: (user.email ?? email).toLowerCase(),
     name: input.name.trim(),
     role: 'employee',
     brandId: brand.id,
+    branchId: defaultBranch.id,
     inviteCode: brand.inviteCode,
     pendingApproval: true,
     active: false,
@@ -537,13 +586,16 @@ export async function registerEmployeeWithInviteCode(input: {
 export async function approvePendingUser(
   uid: string,
   actor: { userId: string; userName?: string },
-  role: BrandRole = 'employee'
+  role: BrandRole = 'employee',
+  branchId?: string | null
 ): Promise<void> {
-  await updateDoc(doc(db, 'users', uid), {
+  const payload: Record<string, unknown> = {
     pendingApproval: false,
     active: true,
     role,
-  });
+  };
+  if (branchId) payload.branchId = branchId;
+  await updateDoc(doc(db, 'users', uid), payload);
   await logAudit({
     action: 'user_update',
     entityType: 'user',
@@ -605,7 +657,7 @@ export async function createUserAsAdmin(
   password: string,
   name: string,
   role: BrandRole,
-  actor: { userId: string; userName?: string; brandId?: string }
+  actor: { userId: string; userName?: string; brandId?: string; branchId?: string | null }
 ): Promise<UserProfile> {
   const brandId = actor.brandId ?? requireBrandId();
 
@@ -622,6 +674,10 @@ export async function createUserAsAdmin(
     }
   }
 
+  const { ensureDefaultBranch } = await import('./branches');
+  const defaultBranch = await ensureDefaultBranch(brandId);
+  const branchId = actor.branchId || defaultBranch.id;
+
   const appName = `Secondary-${Date.now()}`;
   const secondaryApp = initializeApp(firebaseConfig, appName);
   const secondaryAuth = getAuth(secondaryApp);
@@ -632,7 +688,7 @@ export async function createUserAsAdmin(
       email.trim(),
       password
     );
-    await createUserProfile(result.user, name.trim(), role, brandId);
+    await createUserProfile(result.user, name.trim(), role, brandId, branchId);
     await logAudit({
       action: 'user_create',
       entityType: 'user',
@@ -668,7 +724,13 @@ export async function updateUserRole(
 
 export async function updateUser(
   uid: string,
-  data: { name?: string; role?: UserRole; active?: boolean; photoUrl?: string | null },
+  data: {
+    name?: string;
+    role?: UserRole;
+    active?: boolean;
+    photoUrl?: string | null;
+    branchId?: string | null;
+  },
   actor: { userId: string; userName?: string }
 ): Promise<void> {
   const payload: Record<string, unknown> = {};
@@ -676,12 +738,14 @@ export async function updateUser(
   if (data.role !== undefined) payload.role = data.role;
   if (data.active !== undefined) payload.active = data.active;
   if (data.photoUrl !== undefined) payload.photoUrl = data.photoUrl;
+  if (data.branchId !== undefined) payload.branchId = data.branchId;
   await updateDoc(doc(db, 'users', uid), payload);
   const parts = [
     data.name ? `nombre: ${data.name}` : null,
     data.role ? `rol: ${data.role}` : null,
     data.active === false ? 'desactivado' : data.active === true ? 'activado' : null,
     data.photoUrl !== undefined ? 'foto' : null,
+    data.branchId !== undefined ? 'sucursal' : null,
   ].filter(Boolean);
   await logAudit({
     action: 'user_update',

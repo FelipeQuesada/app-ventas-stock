@@ -13,6 +13,7 @@ import {
   ensureBrandInviteCode,
   regenerateBrandInviteCode,
 } from '../services/brands';
+import { resendVerificationEmail } from '../services/auth';
 import { storage } from '../lib/firebase';
 import { ImageDropzone } from '../components/ImageDropzone';
 import { PaymentMethodsEditor } from '../components/PaymentMethodsEditor';
@@ -20,7 +21,7 @@ import { PaymentMethodsEditor } from '../components/PaymentMethodsEditor';
 const ADVANCE_LOGO_PATH = '/logo-advance.png';
 
 export function BrandSettingsPage() {
-  const { user } = useAuth();
+  const { user, emailVerified, refreshUser } = useAuth();
   const { brand, isBrandAdmin, limits, refreshBrand } = useBrand();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -31,6 +32,8 @@ export function BrandSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [mailBusy, setMailBusy] = useState(false);
+  const [mailMsg, setMailMsg] = useState('');
 
   useEffect(() => {
     if (!brand) return;
@@ -187,6 +190,55 @@ export function BrandSettingsPage() {
 
   return (
     <div style={{ maxWidth: 560 }}>
+      {!emailVerified ? (
+        <div className="card" style={{ marginBottom: 20 }}>
+          <h3 className="card-title">Confirmá tu correo</h3>
+          <p className="muted" style={{ marginBottom: 12 }}>
+            Te enviamos un mail a <strong>{user?.email}</strong>. Revisá también spam. No bloquea el
+            uso del panel, pero conviene confirmarlo.
+          </p>
+          {mailMsg ? <p className="muted">{mailMsg}</p> : null}
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              disabled={mailBusy}
+              onClick={() => {
+                setMailBusy(true);
+                setMailMsg('');
+                void resendVerificationEmail()
+                  .then(() => setMailMsg('Listo: revisá bandeja y spam.'))
+                  .catch((err) =>
+                    setMailMsg(err instanceof Error ? err.message : 'No se pudo reenviar')
+                  )
+                  .finally(() => setMailBusy(false));
+              }}
+            >
+              {mailBusy ? 'Enviando…' : 'Reenviar correo'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={mailBusy}
+              onClick={() => {
+                setMailBusy(true);
+                void refreshUser()
+                  .then((fresh) => {
+                    setMailMsg(
+                      fresh?.emailVerified
+                        ? 'Correo confirmado.'
+                        : 'Todavía no figura confirmado. Abrí el link del mail y volvé a probar.'
+                    );
+                  })
+                  .finally(() => setMailBusy(false));
+              }}
+            >
+              Ya confirmé
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       <div className="card" style={{ marginBottom: 20 }}>
         <h3 className="card-title">Tu marca</h3>
         <p className="muted">

@@ -27,22 +27,29 @@ async function ensureAuthClaims(firebaseUser: User) {
 
 interface AuthContextType {
   user: User | null;
+  /** Flag separado: el User de Firebase se muta in-place al hacer reload(). */
+  emailVerified: boolean;
   profile: UserProfile | null;
   loading: boolean;
   profileError: string | null;
   refreshProfile: () => Promise<void>;
+  /** Recarga el usuario de Auth (p. ej. tras confirmar email) y fuerza re-render. */
+  refreshUser: () => Promise<User | null>;
 }
 
 const AuthContext = createContext<AuthContextType>({
   user: null,
+  emailVerified: false,
   profile: null,
   loading: true,
   profileError: null,
   refreshProfile: async () => {},
+  refreshUser: async () => null,
 });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [emailVerified, setEmailVerified] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [profileError, setProfileError] = useState<string | null>(null);
@@ -98,10 +105,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (user) await loadProfile(user);
   }, [user, loadProfile]);
 
+  const refreshUser = useCallback(async () => {
+    const current = auth.currentUser;
+    if (!current) {
+      setUser(null);
+      setEmailVerified(false);
+      return null;
+    }
+    await current.reload();
+    await current.getIdToken(true);
+    const fresh = auth.currentUser;
+    setUser(fresh);
+    setEmailVerified(Boolean(fresh?.emailVerified));
+    return fresh;
+  }, []);
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       setLoading(true);
       setUser(firebaseUser);
+      setEmailVerified(Boolean(firebaseUser?.emailVerified));
       if (firebaseUser) {
         await loadProfile(firebaseUser);
       } else {
@@ -114,7 +137,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [loadProfile]);
 
   return (
-    <AuthContext.Provider value={{ user, profile, loading, profileError, refreshProfile }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        emailVerified,
+        profile,
+        loading,
+        profileError,
+        refreshProfile,
+        refreshUser,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

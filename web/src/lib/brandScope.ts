@@ -11,13 +11,48 @@ type ActiveBrandMeta = {
 
 let activeBrandId: string | null = null;
 let activeBrandMeta: ActiveBrandMeta | null = null;
+/** null = todas las sucursales (solo dueño/admin). */
+let activeBranchId: string | null = null;
+
+const BRANCH_SESSION_KEY = 'controlplus.activeBranchId';
 
 export function setActiveBrandId(brandId: string | null) {
   activeBrandId = brandId;
-  if (!brandId) activeBrandMeta = null;
-  else if (activeBrandMeta && activeBrandMeta.id !== brandId) {
+  if (!brandId) {
+    activeBrandMeta = null;
+    activeBranchId = null;
+  } else if (activeBrandMeta && activeBrandMeta.id !== brandId) {
     activeBrandMeta = { id: brandId, name: activeBrandMeta.name };
   }
+}
+
+export function setActiveBranchId(branchId: string | null) {
+  activeBranchId = branchId;
+  try {
+    if (branchId) sessionStorage.setItem(BRANCH_SESSION_KEY, branchId);
+    else sessionStorage.removeItem(BRANCH_SESSION_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+export function readStoredBranchId(): string | null {
+  try {
+    return sessionStorage.getItem(BRANCH_SESSION_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function getActiveBranchId(): string | null {
+  return activeBranchId;
+}
+
+export function requireBranchId(): string {
+  if (!activeBranchId) {
+    throw new Error('No hay sucursal activa. Elegí una sucursal para operar.');
+  }
+  return activeBranchId;
 }
 
 export function setActiveBrandMeta(meta: ActiveBrandMeta | null) {

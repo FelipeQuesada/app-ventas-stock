@@ -8,7 +8,7 @@ import {
   type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import { db } from './firebase';
-import { requireBrandId } from './brandScope';
+import { getActiveBranchId, requireBrandId } from './brandScope';
 
 /**
  * Lista docs filtrados por marca activa.
@@ -57,6 +57,23 @@ export async function listByBrand(
 export function withBrandFields<T extends Record<string, unknown>>(
   data: T,
   brandId?: string
-): T & { brandId: string } {
-  return { ...data, brandId: brandId ?? requireBrandId() };
+): T & { brandId: string; branchId?: string } {
+  const bid = brandId ?? requireBrandId();
+  const branchId =
+    typeof data.branchId === 'string' && data.branchId
+      ? data.branchId
+      : getActiveBranchId() || undefined;
+  if (branchId) {
+    return { ...data, brandId: bid, branchId };
+  }
+  return { ...data, brandId: bid };
+}
+
+/** Filtra en cliente por sucursal activa (null = todas). */
+export function filterByActiveBranch<T extends { branchId?: string | null }>(
+  rows: T[],
+  branchId: string | null | undefined = getActiveBranchId()
+): T[] {
+  if (!branchId) return rows;
+  return rows.filter((r) => !r.branchId || r.branchId === branchId);
 }

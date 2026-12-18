@@ -7,6 +7,7 @@ import { AdminGate } from './components/AdminGate';
 import { PlatformGate } from './components/PlatformGate';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { CheckoutPage } from './pages/CheckoutPage';
 import { JoinPage } from './pages/JoinPage';
 import { LandingPage } from './pages/LandingPage';
 import { PresentationPage } from './pages/PresentationPage';
@@ -26,6 +27,7 @@ import { StatisticsPage } from './pages/StatisticsPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
+import { AdminBranchesPage } from './pages/admin/AdminBranchesPage';
 import { AdminInvoicesPage } from './pages/admin/AdminInvoicesPage';
 import { AdminPaymentsPage } from './pages/admin/AdminPaymentsPage';
 import { PlatformBrandsPage } from './pages/platform/PlatformBrandsPage';
@@ -49,6 +51,7 @@ export default function App() {
               <Route path="/legal/:slug" element={<LegalPage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
+              <Route path="/checkout" element={<CheckoutPage />} />
               <Route path="/join" element={<JoinPage />} />
               <Route path="/admin/setup" element={<Navigate to="/login" replace />} />
 
@@ -60,6 +63,7 @@ export default function App() {
                 <Route path="/admin" element={<AdminDashboardPage />} />
                 <Route path="/admin/invoices" element={<AdminInvoicesPage />} />
                 <Route path="/admin/payments" element={<AdminPaymentsPage />} />
+                <Route path="/admin/branches" element={<AdminBranchesPage />} />
                 <Route path="/admin/users" element={<AdminUsersPage />} />
               </Route>
 

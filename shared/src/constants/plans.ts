@@ -6,6 +6,11 @@ export interface PlanLimits {
   /** null = sin tope del plan */
   maxProducts: number | null;
   maxUsers: number;
+  /**
+   * Sucursales operativas dentro de la misma marca.
+   * null = sin tope. Inicio = 1 (solo principal).
+   */
+  maxBranches: number | null;
   /** Días de historial de ventas visibles; null = ilimitado */
   historyDays: number | null;
   statistics: boolean;
@@ -52,6 +57,7 @@ export const INACTIVITY_WARNING_DAYS = 15;
 const STARTER_LIMITS: PlanLimits = {
   maxProducts: STARTER_MAX_PRODUCTS,
   maxUsers: 1,
+  maxBranches: 1,
   historyDays: 30,
   statistics: false,
   tiendanube: false,
@@ -71,6 +77,7 @@ const STARTER_LIMITS: PlanLimits = {
 const PRO_LIMITS: PlanLimits = {
   maxProducts: null,
   maxUsers: 5,
+  maxBranches: 3,
   historyDays: null,
   statistics: true,
   tiendanube: false,
@@ -90,6 +97,7 @@ const PRO_LIMITS: PlanLimits = {
 const ENTERPRISE_LIMITS: PlanLimits = {
   ...PRO_LIMITS,
   maxUsers: 25,
+  maxBranches: 10,
   flex: true,
   telegramAssisted: true,
   advancedReports: true,
@@ -99,6 +107,7 @@ const ENTERPRISE_LIMITS: PlanLimits = {
 /** A medida: permisos base amplios; el superadmin puede ajustar por marca. */
 const CUSTOM_LIMITS: PlanLimits = {
   ...ENTERPRISE_LIMITS,
+  maxBranches: null,
 };
 
 export const PLAN_DEFINITIONS: Record<PlanId, PlanDefinition> = {
