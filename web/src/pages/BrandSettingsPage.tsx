@@ -82,7 +82,8 @@ export function BrandSettingsPage() {
     try {
       const path = `brands/${brand.id}/logo-${Date.now()}-${filename}`;
       const storageRef = ref(storage, path);
-      await uploadBytes(storageRef, blob);
+      const contentType = blob.type?.startsWith('image/') ? blob.type : 'image/jpeg';
+      await uploadBytes(storageRef, blob, { contentType });
       const url = await getDownloadURL(storageRef);
       await updateBrand(brand.id, { logoUrl: url });
       await refreshBrand();

@@ -65,7 +65,8 @@ export function ProfilePage() {
       const brandPath = brand?.id ?? 'users';
       const path = `brands/${brandPath}/users/${user.uid}-${Date.now()}.jpg`;
       const storageRef = ref(storage, path);
-      await uploadBytes(storageRef, file);
+      const contentType = file.type?.startsWith('image/') ? file.type : 'image/jpeg';
+      await uploadBytes(storageRef, file, { contentType });
       const url = await getDownloadURL(storageRef);
       await updateUser(user.uid, { photoUrl: url }, { userId: user.uid, userName: profile.name });
       await refreshProfile();

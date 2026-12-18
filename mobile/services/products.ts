@@ -177,9 +177,10 @@ async function uploadProductImage(uri: string, productId?: string): Promise<stri
   const response = await fetch(uri);
   const blob = await response.blob();
   const brandId = requireBrandId();
-  const filename = `products/${brandId}/${productId ?? Date.now()}.jpg`;
+  const filename = `brands/${brandId}/products/${productId ?? Date.now()}.jpg`;
   const storageRef = ref(storage, filename);
-  await uploadBytes(storageRef, blob);
+  const contentType = blob.type?.startsWith('image/') ? blob.type : 'image/jpeg';
+  await uploadBytes(storageRef, blob, { contentType });
   return getDownloadURL(storageRef);
 }
 

@@ -224,7 +224,8 @@ async function uploadProductImage(file: File, productId?: string): Promise<strin
   const brandId = requireBrandId();
   const filename = `brands/${brandId}/products/${productId ?? Date.now()}.jpg`;
   const storageRef = ref(storage, filename);
-  await uploadBytes(storageRef, file);
+  const contentType = file.type?.startsWith('image/') ? file.type : 'image/jpeg';
+  await uploadBytes(storageRef, file, { contentType });
   return getDownloadURL(storageRef);
 }
 
