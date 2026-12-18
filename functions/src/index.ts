@@ -880,23 +880,25 @@ export const startBrandSubscriptionCheckout = onCall(
       try {
         const existing = await getPreapproval(token, existingId);
         if (existing.status === 'pending' && (existing.init_point || existing.sandbox_init_point)) {
-          const init =
-            (sandbox || existing.sandbox_init_point) && existing.sandbox_init_point
-              ? existing.sandbox_init_point
-              : existing.init_point || existing.sandbox_init_point;
-          return {
-            ok: true,
-            amount,
-            currency: 'ARS',
-            planId,
-            preapprovalId: existing.id,
-            initPoint: init,
-            sandbox: sandbox || Boolean(existing.sandbox_init_point),
-            reused: true,
-            sandboxPayerEmail: sandbox ? payerEmail : undefined,
-            sandboxPayerPassword: sandbox ? sandboxPayerPassword : undefined,
-            sandboxPayerNote,
-          };
+          // Producción: solo init_point. No usar sandbox_init_point solo porque MP lo mande.
+          const init = sandbox
+            ? existing.sandbox_init_point || existing.init_point
+            : existing.init_point;
+          if (init) {
+            return {
+              ok: true,
+              amount,
+              currency: 'ARS',
+              planId,
+              preapprovalId: existing.id,
+              initPoint: init,
+              sandbox,
+              reused: true,
+              sandboxPayerEmail: sandbox ? payerEmail : undefined,
+              sandboxPayerPassword: sandbox ? sandboxPayerPassword : undefined,
+              sandboxPayerNote,
+            };
+          }
         }
       } catch (err) {
         logger.warn('No se pudo reutilizar preapproval', { existingId, err });
@@ -915,6 +917,13 @@ export const startBrandSubscriptionCheckout = onCall(
       });
     } catch (err) {
       if (isPayerCollectorMismatch(err)) {
+        // Token APP_USR de "Credenciales de prueba" no empieza con TEST- pero el cobrador es sandbox.
+        if (!isSandboxToken(token) && !isMpTestPayerEmail(payerEmail)) {
+          throw new HttpsError(
+            'failed-precondition',
+            'Mercado Pago indica que el cobrador es de prueba. En Developers → Tu app → Credenciales de producción, copiá el Access Token y actualizá el secreto MP_ACCESS_TOKEN en Firebase (no el de Prueba).'
+          );
+        }
         if (!isMpTestPayerEmail(payerEmail)) {
           try {
             await switchToSandboxPayer('payer_collector_mismatch');
@@ -962,10 +971,10 @@ export const startBrandSubscriptionCheckout = onCall(
       updatedAt: FieldValue.serverTimestamp(),
     });
 
-    const initPoint =
-      (sandbox || preapproval.sandbox_init_point) && preapproval.sandbox_init_point
-        ? preapproval.sandbox_init_point
-        : preapproval.init_point || preapproval.sandbox_init_point;
+    // Producción: preferir init_point. sandbox_init_point solo si el token/pagador son de prueba.
+    const initPoint = sandbox
+      ? preapproval.sandbox_init_point || preapproval.init_point
+      : preapproval.init_point || preapproval.sandbox_init_point;
 
     if (!initPoint) {
       throw new HttpsError(
@@ -973,8 +982,6 @@ export const startBrandSubscriptionCheckout = onCall(
         'Mercado Pago no devolvió link de pago. Revisá el Access Token y que la app tenga Suscripciones habilitadas.'
       );
     }
-
-    sandbox = sandbox || Boolean(preapproval.sandbox_init_point);
 
     return {
       ok: true,
