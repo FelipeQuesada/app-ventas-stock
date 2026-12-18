@@ -19,31 +19,71 @@ import {
 type PaidPlanId = 'pro' | 'enterprise';
 type Step = 1 | 2 | 3;
 
+const CHECKOUT_DRAFT_KEY = 'controlmas.checkoutDraft';
+
+type CheckoutDraft = {
+  step: Step;
+  planId: PaidPlanId;
+  acceptedTerms: boolean;
+  brandName: string;
+  ownerName: string;
+  email: string;
+  phone: string;
+  cuit: string;
+};
+
 function parsePlan(raw: string | null): PaidPlanId {
   return raw === 'enterprise' ? 'enterprise' : 'pro';
+}
+
+function readCheckoutDraft(): CheckoutDraft | null {
+  try {
+    const raw = sessionStorage.getItem(CHECKOUT_DRAFT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CheckoutDraft>;
+    const step = parsed.step === 2 || parsed.step === 3 ? parsed.step : 1;
+    return {
+      step,
+      planId: parsePlan(parsed.planId ?? null),
+      acceptedTerms: Boolean(parsed.acceptedTerms),
+      brandName: typeof parsed.brandName === 'string' ? parsed.brandName : '',
+      ownerName: typeof parsed.ownerName === 'string' ? parsed.ownerName : '',
+      email: typeof parsed.email === 'string' ? parsed.email : '',
+      phone: typeof parsed.phone === 'string' ? parsed.phone : '',
+      cuit: typeof parsed.cuit === 'string' ? parsed.cuit : '',
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function CheckoutPage() {
   const { user, profile, loading, refreshProfile } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [step, setStep] = useState<Step>(1);
-  const [planId, setPlanId] = useState<PaidPlanId>(() => parsePlan(searchParams.get('plan')));
+  const draft = useMemo(() => readCheckoutDraft(), []);
+  const [step, setStep] = useState<Step>(() => draft?.step ?? 1);
+  const [planId, setPlanId] = useState<PaidPlanId>(
+    () => draft?.planId ?? parsePlan(searchParams.get('plan'))
+  );
   const [prices, setPrices] = useState({ pro: 25000, enterprise: 65000 });
 
-  const [acceptedTerms, setAcceptedTerms] = useState(false);
-  const [brandName, setBrandName] = useState('');
-  const [ownerName, setOwnerName] = useState('');
-  const [email, setEmail] = useState('');
+  const [acceptedTerms, setAcceptedTerms] = useState(() => draft?.acceptedTerms ?? false);
+  const [brandName, setBrandName] = useState(() => draft?.brandName ?? '');
+  const [ownerName, setOwnerName] = useState(() => draft?.ownerName ?? '');
+  const [email, setEmail] = useState(() => draft?.email ?? '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [phone, setPhone] = useState('');
-  const [cuit, setCuit] = useState('');
+  const [phone, setPhone] = useState(() => draft?.phone ?? '');
+  const [cuit, setCuit] = useState(() => draft?.cuit ?? '');
 
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [sandboxMsg, setSandboxMsg] = useState('');
   const [mpInitPoint, setMpInitPoint] = useState<string | null>(null);
+
+  const termsReturnTo = `/checkout?plan=${planId}`;
+  const termsHref = `/legal/terminos?return=${encodeURIComponent(termsReturnTo)}`;
 
   useEffect(() => {
     void fetchPublicPlansConfig()
@@ -55,6 +95,24 @@ export function CheckoutPage() {
     const next = parsePlan(searchParams.get('plan'));
     setPlanId(next);
   }, [searchParams]);
+
+  useEffect(() => {
+    const payload: CheckoutDraft = {
+      step,
+      planId,
+      acceptedTerms,
+      brandName,
+      ownerName,
+      email,
+      phone,
+      cuit,
+    };
+    try {
+      sessionStorage.setItem(CHECKOUT_DRAFT_KEY, JSON.stringify(payload));
+    } catch {
+      // ignore quota / private mode
+    }
+  }, [step, planId, acceptedTerms, brandName, ownerName, email, phone, cuit]);
 
   const price = planId === 'enterprise' ? prices.enterprise : prices.pro;
   const plan = PLAN_DEFINITIONS[planId];
@@ -126,6 +184,11 @@ export function CheckoutPage() {
         phone,
         cuit: cuitTrim || undefined,
       });
+      try {
+        sessionStorage.removeItem(CHECKOUT_DRAFT_KEY);
+      } catch {
+        // ignore
+      }
       await refreshProfile();
       try {
         const result = await startSubscriptionCheckout({
@@ -263,10 +326,8 @@ export function CheckoutPage() {
                   />
                   <span>
                     Acepto las{' '}
-                    <Link to="/legal/terminos" target="_blank">
-                      bases y condiciones
-                    </Link>{' '}
-                    y la suscripción mensual recurrente vía Mercado Pago.
+                    <Link to={termsHref}>bases y condiciones</Link> y la suscripción mensual
+                    recurrente vía Mercado Pago.
                   </span>
                 </label>
 

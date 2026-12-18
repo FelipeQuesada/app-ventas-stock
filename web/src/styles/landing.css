@@ -2132,9 +2132,21 @@
   margin: 0 0 18px;
 }
 
-.lp-legal-back a {
+.lp-legal-back a,
+.lp-legal-back-btn {
   color: #93c5fd;
   font-weight: 600;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.lp-legal-back a:hover,
+.lp-legal-back-btn:hover {
+  text-decoration: underline;
 }
 
 .lp-legal-updated {

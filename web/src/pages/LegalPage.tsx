@@ -1,4 +1,4 @@
-import { Link, Navigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { LandingLogo } from '../components/landing/LandingLogo';
 import '../styles/landing.css';
 
@@ -16,6 +16,51 @@ const TITLES: Record<LegalSlug, string> = {
 
 function isLegalSlug(value: string | undefined): value is LegalSlug {
   return value === 'contacto' || value === 'terminos' || value === 'privacidad' || value === 'cookies';
+}
+
+/** Solo rutas internas relativas (evita open redirect). */
+function safeInternalPath(value: string | null): string | null {
+  if (!value || !value.startsWith('/') || value.startsWith('//')) return null;
+  return value;
+}
+
+function LegalBackLink() {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const returnTo = safeInternalPath(searchParams.get('return'));
+
+  if (returnTo) {
+    return (
+      <p className="lp-legal-back">
+        <Link to={returnTo}>← Volver</Link>
+      </p>
+    );
+  }
+
+  return (
+    <p className="lp-legal-back">
+      <button
+        type="button"
+        className="lp-legal-back-btn"
+        onClick={() => {
+          try {
+            if (document.referrer) {
+              const ref = new URL(document.referrer);
+              if (ref.origin === window.location.origin) {
+                navigate(-1);
+                return;
+              }
+            }
+          } catch {
+            // ignore invalid referrer
+          }
+          navigate('/');
+        }}
+      >
+        ← Volver a Control+
+      </button>
+    </p>
+  );
 }
 
 export function LegalPage() {
@@ -41,9 +86,7 @@ export function LegalPage() {
       </nav>
 
       <main className="lp-container lp-legal-main">
-        <p className="lp-legal-back">
-          <Link to="/">← Volver a Control+</Link>
-        </p>
+        <LegalBackLink />
         <h1>{TITLES[slug]}</h1>
         <p className="lp-legal-updated">Última actualización: 9 de noviembre de 2026</p>
 
