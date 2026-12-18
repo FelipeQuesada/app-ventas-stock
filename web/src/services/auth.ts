@@ -3,6 +3,7 @@ import {
   signInWithEmailAndPassword,
   signOut,
   sendPasswordResetEmail,
+  sendEmailVerification,
   updatePassword,
   getAuth,
   type User,
@@ -304,7 +305,7 @@ export async function ensureUserProfile(user: User, name?: string): Promise<User
   return profile;
 }
 
-/** Registro público: crea marca + dueño (owner) con plan gratis. */
+/** Registro público: crea marca + dueño con prueba Inicio 3 meses. */
 export async function registerBrandOwner(input: {
   email: string;
   password: string;
@@ -388,7 +389,7 @@ export async function registerBrandOwner(input: {
     slug,
     ownerUid: user.uid,
     planId: 'starter',
-    status: 'active',
+    status: 'trial',
     phone: input.phone,
     email,
     cuit: input.cuit,
@@ -406,12 +407,27 @@ export async function registerBrandOwner(input: {
     createdAt: serverTimestamp(),
   });
 
+  try {
+    if (!user.emailVerified) {
+      await sendEmailVerification(user);
+    }
+  } catch {
+    // No bloquear el alta si falla el correo; AuthGate pedirá reenvío.
+  }
+
   const profile = await getUserProfile(user.uid);
   if (!profile) {
     throw new Error('La marca se creó pero no pudimos leer tu perfil. Tocá reintentar o recargá.');
   }
 
   return { user, brandId: brand.id };
+}
+
+export async function resendVerificationEmail(): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('No hay sesión activa.');
+  if (user.emailVerified) return;
+  await sendEmailVerification(user);
 }
 
 /** Empleado se registra con el código de la marca y queda pendiente de aprobación. */

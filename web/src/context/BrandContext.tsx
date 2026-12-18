@@ -9,9 +9,11 @@ import React, {
 import type { Brand } from '@advance-coat/shared';
 import {
   DEFAULT_BRAND_ID,
+  evaluateBrandEntitlement,
   getPlanLimits,
   isBrandAdminRole,
   isSuperAdminRole,
+  type BrandEntitlement,
   type PlanLimits,
 } from '@advance-coat/shared';
 import { useAuth } from './AuthContext';
@@ -43,6 +45,8 @@ interface BrandContextType {
   loading: boolean;
   error: string | null;
   limits: PlanLimits;
+  entitlement: BrandEntitlement;
+  canWrite: boolean;
   isBrandAdmin: boolean;
   isSuperAdmin: boolean;
   refreshBrand: () => Promise<void>;
@@ -52,12 +56,19 @@ interface BrandContextType {
 }
 
 const defaultLimits = getPlanLimits('starter');
+const defaultEntitlement = evaluateBrandEntitlement({
+  planId: 'starter',
+  status: 'trial',
+  billingExempt: true,
+});
 
 const BrandContext = createContext<BrandContextType>({
   brand: null,
   loading: false,
   error: null,
   limits: defaultLimits,
+  entitlement: defaultEntitlement,
+  canWrite: true,
   isBrandAdmin: false,
   isSuperAdmin: false,
   refreshBrand: async () => {},
@@ -172,9 +183,17 @@ export function BrandProvider({ children }: { children: React.ReactNode }) {
     setActiveBrandMeta(null);
   }, []);
 
+  const entitlement = useMemo(
+    () =>
+      brand
+        ? evaluateBrandEntitlement(brand)
+        : defaultEntitlement,
+    [brand]
+  );
+
   const limits = useMemo(
-    () => getPlanLimits(brand?.planId ?? 'starter'),
-    [brand?.planId]
+    () => entitlement.limits,
+    [entitlement]
   );
 
   const value = useMemo(
@@ -183,13 +202,15 @@ export function BrandProvider({ children }: { children: React.ReactNode }) {
       loading,
       error,
       limits,
+      entitlement,
+      canWrite: entitlement.canWrite,
       isBrandAdmin,
       isSuperAdmin,
       refreshBrand: load,
       enterBrand,
       exitBrand,
     }),
-    [brand, loading, error, limits, isBrandAdmin, isSuperAdmin, load, enterBrand, exitBrand]
+    [brand, loading, error, limits, entitlement, isBrandAdmin, isSuperAdmin, load, enterBrand, exitBrand]
   );
 
   return <BrandContext.Provider value={value}>{children}</BrandContext.Provider>;

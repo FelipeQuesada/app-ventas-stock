@@ -1,0 +1,148 @@
+import { logger } from 'firebase-functions';
+
+const MP_API = 'https://api.mercadopago.com';
+
+export type MpPreapproval = {
+  id: string;
+  status?: string;
+  init_point?: string;
+  sandbox_init_point?: string;
+  external_reference?: string;
+  preapproval_plan_id?: string;
+  payer_id?: number;
+  next_payment_date?: string;
+  auto_recurring?: {
+    frequency?: number;
+    frequency_type?: string;
+    transaction_amount?: number;
+    currency_id?: string;
+  };
+  reason?: string;
+};
+
+export type MpPayment = {
+  id: number | string;
+  status?: string;
+  status_detail?: string;
+  transaction_amount?: number;
+  currency_id?: string;
+  external_reference?: string;
+  date_approved?: string;
+  metadata?: Record<string, unknown>;
+  point_of_interaction?: {
+    transaction_data?: { subscription_id?: string };
+  };
+};
+
+async function mpFetch<T>(
+  accessToken: string,
+  path: string,
+  init?: RequestInit
+): Promise<T> {
+  const res = await fetch(`${MP_API}${path}`, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+      ...(init?.headers || {}),
+    },
+  });
+  const text = await res.text();
+  let body: unknown = null;
+  try {
+    body = text ? JSON.parse(text) : null;
+  } catch {
+    body = text;
+  }
+  if (!res.ok) {
+    logger.error('Mercado Pago API error', { path, status: res.status, body });
+    throw new Error(`Mercado Pago ${res.status}: ${typeof body === 'string' ? body : JSON.stringify(body)}`);
+  }
+  return body as T;
+}
+
+export function isSandboxToken(accessToken: string): boolean {
+  return accessToken.trim().startsWith('TEST-');
+}
+
+/**
+ * Crea una suscripción pendiente (sin plan asociado) y devuelve el init_point.
+ * El monto se toma de la config del servidor (nunca del cliente).
+ */
+export async function createPendingPreapproval(input: {
+  accessToken: string;
+  reason: string;
+  externalReference: string;
+  payerEmail: string;
+  amount: number;
+  currencyId?: string;
+  backUrl: string;
+  notificationUrl?: string;
+}): Promise<MpPreapproval> {
+  const payload: Record<string, unknown> = {
+    reason: input.reason,
+    external_reference: input.externalReference.slice(0, 255),
+    payer_email: input.payerEmail,
+    auto_recurring: {
+      frequency: 1,
+      frequency_type: 'months',
+      transaction_amount: input.amount,
+      currency_id: input.currencyId || 'ARS',
+    },
+    back_url: input.backUrl,
+    status: 'pending',
+  };
+  if (input.notificationUrl) {
+    // Algunas cuentas aceptan notification_url en preapproval; si falla, el webhook de la app alcanza.
+    payload.notification_url = input.notificationUrl;
+  }
+  return mpFetch<MpPreapproval>(input.accessToken, '/preapproval', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getPreapproval(
+  accessToken: string,
+  preapprovalId: string
+): Promise<MpPreapproval> {
+  return mpFetch<MpPreapproval>(accessToken, `/preapproval/${encodeURIComponent(preapprovalId)}`);
+}
+
+export async function updatePreapprovalStatus(
+  accessToken: string,
+  preapprovalId: string,
+  status: 'cancelled' | 'paused' | 'authorized'
+): Promise<MpPreapproval> {
+  return mpFetch<MpPreapproval>(accessToken, `/preapproval/${encodeURIComponent(preapprovalId)}`, {
+    method: 'PUT',
+    body: JSON.stringify({ status }),
+  });
+}
+
+export async function getPayment(accessToken: string, paymentId: string): Promise<MpPayment> {
+  return mpFetch<MpPayment>(accessToken, `/v1/payments/${encodeURIComponent(paymentId)}`);
+}
+
+export function parseExternalReference(ref: string | undefined | null): {
+  brandId: string;
+  planId: string;
+} | null {
+  if (!ref) return null;
+  // formato: brandId|planId  ó  brandId:planId
+  const parts = ref.includes('|') ? ref.split('|') : ref.split(':');
+  if (parts.length < 2) return null;
+  const brandId = parts[0]?.trim();
+  const planId = parts[1]?.trim();
+  if (!brandId || !planId) return null;
+  return { brandId, planId };
+}
+
+export function amountsMatch(
+  paid: number | undefined,
+  expected: number,
+  tolerance = 1
+): boolean {
+  if (typeof paid !== 'number' || !Number.isFinite(paid)) return false;
+  return Math.abs(paid - expected) <= tolerance;
+}

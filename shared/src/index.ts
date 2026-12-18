@@ -4,6 +4,7 @@ export * from './constants/sellers';
 export * from './constants/categories';
 export * from './constants/payments';
 export * from './constants/plans';
+export * from './utils/subscription';
 export * from './constants/platform';
 export * from './utils/format';
 export * from './utils/phone';

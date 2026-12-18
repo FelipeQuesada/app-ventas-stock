@@ -127,6 +127,45 @@ service cloud.firestore {
         || (isAdvanceUser() && missingBrandId(request.resource.data));
     }
 
+    function brandDoc(brandId) {
+      return get(/databases/$(database)/documents/brands/$(brandId));
+    }
+
+    /** Lectura de estado de marca para writes operativos. */
+    function brandAllowsOperationalWrites(brandId) {
+      return isSuperAdmin()
+        || (
+          exists(/databases/$(database)/documents/brands/$(brandId))
+          && (
+            brandDoc(brandId).data.billingExempt == true
+            || brandDoc(brandId).data.customAccess == true
+            || brandDoc(brandId).data.status == 'active'
+            || brandDoc(brandId).data.status == 'trial'
+          )
+        );
+    }
+
+    function resourceBrandAllowsWrites(data) {
+      return missingBrandId(data)
+        ? brandAllowsOperationalWrites('advance-coat')
+        : brandAllowsOperationalWrites(data.brandId);
+    }
+
+    /** Campos de billing solo superadmin (o create inicial). */
+    function brandBillingKeys() {
+      return [
+        'planId', 'status', 'planExpiresAt', 'trialStartedAt', 'trialEndsAt',
+        'currentPeriodStart', 'currentPeriodEnd', 'subscriptionStatus',
+        'mpPreapprovalId', 'mpPayerEmail', 'billingExempt', 'customAccess',
+        'inactivityWarnedAt'
+      ];
+    }
+
+    function brandUpdateDoesNotTouchBilling() {
+      return !request.resource.data.diff(resource.data).affectedKeys()
+        .hasAny(brandBillingKeys());
+    }
+
     function stockOnlyUpdate() {
       return request.resource.data.diff(resource.data).affectedKeys()
         .hasOnly(['stock'])
@@ -190,46 +229,80 @@ service cloud.firestore {
       allow list: if isSuperAdmin() || isAuthenticated();
       allow create: if isAuthenticated()
         && (isSuperAdmin()
-            || request.resource.data.ownerUid == request.auth.uid);
-      allow update, delete: if isSuperAdmin()
-        || (hasOwnProfile() && isBrandAdmin() && userBrandId() == brandId);
+            || (
+              request.resource.data.ownerUid == request.auth.uid
+              && request.resource.data.planId == 'starter'
+              && request.resource.data.status == 'trial'
+            ));
+      allow update: if isSuperAdmin()
+        || (
+          hasOwnProfile()
+          && isBrandAdmin()
+          && userBrandId() == brandId
+          && brandUpdateDoesNotTouchBilling()
+        );
+      allow delete: if isSuperAdmin();
+    }
+
+    match /platformConfig/{docId} {
+      allow get, list: if isAuthenticated();
+      allow write: if isSuperAdmin();
+    }
+
+    match /subscriptionPayments/{paymentId} {
+      allow get, list: if isSuperAdmin()
+        || (
+          isAuthenticated()
+          && resource.data.brandId == userBrandId()
+          && isBrandAdmin()
+        );
+      allow create, update, delete: if false;
     }
 
     match /products/{productId} {
       allow get: if (isAuthenticated() && resource == null) || sameBrandGet(resource.data);
       allow list: if sameBrandList(resource.data);
-      allow create: if brandWriteOk();
+      allow create: if brandWriteOk() && resourceBrandAllowsWrites(request.resource.data);
       allow update: if sameBrand(resource.data)
+        && resourceBrandAllowsWrites(resource.data)
         && (brandWriteOk() || stockOnlyUpdate());
-      allow delete: if isBrandAdmin() && sameBrand(resource.data);
+      allow delete: if isBrandAdmin() && sameBrand(resource.data)
+        && resourceBrandAllowsWrites(resource.data);
     }
 
     match /sales/{saleId} {
       allow get: if (isAuthenticated() && resource == null) || sameBrandGet(resource.data);
       allow list: if sameBrandList(resource.data);
-      allow create: if brandWriteOk();
-      allow update: if sameBrand(resource.data) && brandWriteOk();
-      allow delete: if isBrandAdmin() && sameBrand(resource.data);
+      allow create: if brandWriteOk() && resourceBrandAllowsWrites(request.resource.data);
+      allow update: if sameBrand(resource.data) && brandWriteOk()
+        && resourceBrandAllowsWrites(resource.data);
+      allow delete: if isBrandAdmin() && sameBrand(resource.data)
+        && resourceBrandAllowsWrites(resource.data);
     }
 
     match /saleDrafts/{draftId} {
       allow get: if (isAuthenticated() && resource == null) || sameBrandGet(resource.data);
       allow list: if sameBrandList(resource.data);
-      allow delete: if sameBrand(resource.data) && canWriteBrandData(resource.data);
-      allow create: if brandWriteOk();
-      allow update: if sameBrand(resource.data) && brandWriteOk();
+      allow delete: if sameBrand(resource.data) && canWriteBrandData(resource.data)
+        && resourceBrandAllowsWrites(resource.data);
+      allow create: if brandWriteOk() && resourceBrandAllowsWrites(request.resource.data);
+      allow update: if sameBrand(resource.data) && brandWriteOk()
+        && resourceBrandAllowsWrites(resource.data);
     }
 
     match /caja/{dateId} {
       allow get: if (isAuthenticated() && resource == null) || sameBrandGet(resource.data);
       allow list: if sameBrandList(resource.data);
-      allow create: if brandWriteOk();
-      allow update: if sameBrand(resource.data) && (
-        isBrandAdmin()
-        || canWriteBrandData(request.resource.data)
-        || (isAdvanceUser() && request.resource.data.brandId == 'advance-coat')
-      );
-      allow delete: if isBrandAdmin() && sameBrand(resource.data);
+      allow create: if brandWriteOk() && resourceBrandAllowsWrites(request.resource.data);
+      allow update: if sameBrand(resource.data)
+        && resourceBrandAllowsWrites(resource.data)
+        && (
+          isBrandAdmin()
+          || canWriteBrandData(request.resource.data)
+          || (isAdvanceUser() && request.resource.data.brandId == 'advance-coat')
+        );
+      allow delete: if isBrandAdmin() && sameBrand(resource.data)
+        && resourceBrandAllowsWrites(resource.data);
     }
 
     match /cajaCentral/{docId} {
@@ -252,7 +325,8 @@ service cloud.firestore {
       allow list: if isSuperAdmin() || (
         isAuthenticated() && (isBrandAdmin() || isSuperAdmin()) && sameBrandList(resource.data)
       );
-      allow create: if isSuperAdmin() || (isAuthenticated() && brandWriteOk() && (
+      allow create: if isSuperAdmin() || (isAuthenticated() && brandWriteOk()
+        && resourceBrandAllowsWrites(request.resource.data) && (
         request.resource.data.type == 'deposito'
         || ((request.resource.data.type == 'retiro') && isBrandAdmin())
       ));
@@ -262,22 +336,25 @@ service cloud.firestore {
     match /customers/{customerId} {
       allow get: if (isAuthenticated() && resource == null) || sameBrandGet(resource.data);
       allow list: if sameBrandList(resource.data);
-      allow create: if brandWriteOk();
-      allow update, delete: if sameBrand(resource.data) && canWriteBrandData(resource.data);
+      allow create: if brandWriteOk() && resourceBrandAllowsWrites(request.resource.data);
+      allow update, delete: if sameBrand(resource.data) && canWriteBrandData(resource.data)
+        && resourceBrandAllowsWrites(resource.data);
     }
 
     match /presupuestos/{presupuestoId} {
       allow get: if (isAuthenticated() && resource == null) || sameBrandGet(resource.data);
       allow list: if sameBrandList(resource.data);
-      allow create: if brandWriteOk();
-      allow update, delete: if sameBrand(resource.data) && canWriteBrandData(resource.data);
+      allow create: if brandWriteOk() && resourceBrandAllowsWrites(request.resource.data);
+      allow update, delete: if sameBrand(resource.data) && canWriteBrandData(resource.data)
+        && resourceBrandAllowsWrites(resource.data);
     }
 
     match /flexShipments/{shipmentId} {
       allow get: if (isAuthenticated() && resource == null) || sameBrandGet(resource.data);
       allow list: if sameBrandList(resource.data);
-      allow create: if brandWriteOk();
-      allow update, delete: if sameBrand(resource.data) && canWriteBrandData(resource.data);
+      allow create: if brandWriteOk() && resourceBrandAllowsWrites(request.resource.data);
+      allow update, delete: if sameBrand(resource.data) && canWriteBrandData(resource.data)
+        && resourceBrandAllowsWrites(resource.data);
     }
 
     match /auditLogs/{logId} {

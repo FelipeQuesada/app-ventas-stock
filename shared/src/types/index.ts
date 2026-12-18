@@ -8,7 +8,23 @@ export type PlatformRole = 'super_admin';
 
 export type UserRole = BrandRole | PlatformRole;
 
-export type BrandStatus = 'active' | 'suspended' | 'trial';
+export type BrandStatus =
+  | 'active'
+  | 'suspended'
+  | 'trial'
+  | 'read_only'
+  | 'past_due'
+  | 'inactive';
+
+/** Estado de cobro recurrente (Mercado Pago / admin). */
+export type SubscriptionBillingStatus =
+  | 'none'
+  | 'trialing'
+  | 'active'
+  | 'past_due'
+  | 'cancelled'
+  | 'paused'
+  | 'expired';
 
 export type BusinessType =
   | 'kiosco'
@@ -32,8 +48,28 @@ export interface Brand {
   status: BrandStatus;
   /** Código para que empleados se sumen solos */
   inviteCode?: string;
-  /** Fin del trial / vigencia opcional */
+  /** Fin del período pago / legacy */
   planExpiresAt?: Date;
+  /** Inicio de la prueba gratuita (servidor) */
+  trialStartedAt?: Date;
+  /** Vencimiento de la prueba (meses calendario) */
+  trialEndsAt?: Date;
+  currentPeriodStart?: Date;
+  currentPeriodEnd?: Date;
+  subscriptionStatus?: SubscriptionBillingStatus;
+  /** Preapproval id de Mercado Pago */
+  mpPreapprovalId?: string;
+  mpPayerEmail?: string;
+  /**
+   * Clientes con condiciones propias (Advance, a medida, acuerdos previos).
+   * No se les aplican precios/restricciones públicas automáticamente.
+   */
+  billingExempt?: boolean;
+  /** Alias de billingExempt para accesos personalizados */
+  customAccess?: boolean;
+  /** Última actividad operativa del comercio */
+  lastActivityAt?: Date;
+  inactivityWarnedAt?: Date;
   phone?: string;
   /** WhatsApp de la marca (cierres, tickets, presupuestos) */
   whatsapp?: string;
@@ -58,6 +94,36 @@ export interface Brand {
   telegramEnabled?: boolean;
   createdAt?: Date;
   updatedAt?: Date;
+}
+
+/** Precio/config editable por superadmin (Firestore platformConfig/plans). */
+export interface PlatformPlansConfig {
+  currency: 'ARS';
+  prices: {
+    pro: number;
+    enterprise: number;
+  };
+  /** IDs de preapproval_plan en MP (opcionales) */
+  mpPreapprovalPlanIds?: {
+    pro?: string;
+    enterprise?: string;
+  };
+  updatedAt?: Date;
+  updatedBy?: string;
+}
+
+export interface BrandSubscriptionPayment {
+  id: string;
+  brandId: string;
+  planId: PlanId;
+  amount: number;
+  currency: 'ARS';
+  status: 'approved' | 'pending' | 'rejected' | 'cancelled' | 'refunded';
+  mpPaymentId?: string;
+  mpPreapprovalId?: string;
+  externalReference?: string;
+  paidAt?: Date;
+  createdAt?: Date;
 }
 
 export interface BrandPaymentMethod {

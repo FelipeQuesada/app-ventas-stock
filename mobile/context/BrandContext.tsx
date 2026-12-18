@@ -7,7 +7,13 @@ import React, {
   useState,
 } from 'react';
 import type { Brand } from '@advance-coat/shared';
-import { DEFAULT_BRAND_ID, getPlanLimits, type PlanLimits } from '@advance-coat/shared';
+import {
+  DEFAULT_BRAND_ID,
+  evaluateBrandEntitlement,
+  getPlanLimits,
+  type BrandEntitlement,
+  type PlanLimits,
+} from '@advance-coat/shared';
 import { isBrandAdminRole, isSuperAdminRole } from '@/types';
 import { useAuth } from './AuthContext';
 import { getBrand } from '@/services/brands';
@@ -18,17 +24,26 @@ interface BrandContextType {
   brand: Brand | null;
   loading: boolean;
   limits: PlanLimits;
+  entitlement: BrandEntitlement;
+  canWrite: boolean;
   isBrandAdmin: boolean;
   isSuperAdmin: boolean;
   refreshBrand: () => Promise<void>;
 }
 
 const defaultLimits = getPlanLimits('starter');
+const defaultEntitlement = evaluateBrandEntitlement({
+  planId: 'starter',
+  status: 'trial',
+  billingExempt: true,
+});
 
 const BrandContext = createContext<BrandContextType>({
   brand: null,
   loading: false,
   limits: defaultLimits,
+  entitlement: defaultEntitlement,
+  canWrite: true,
   isBrandAdmin: false,
   isSuperAdmin: false,
   refreshBrand: async () => {},
@@ -83,16 +98,23 @@ export function BrandProvider({ children }: { children: React.ReactNode }) {
     void load();
   }, [load]);
 
+  const entitlement = useMemo(
+    () => (brand ? evaluateBrandEntitlement(brand) : defaultEntitlement),
+    [brand]
+  );
+
   const value = useMemo(
     () => ({
       brand,
       loading,
-      limits: getPlanLimits(brand?.planId ?? 'starter'),
+      limits: entitlement.limits,
+      entitlement,
+      canWrite: entitlement.canWrite,
       isBrandAdmin,
       isSuperAdmin,
       refreshBrand: load,
     }),
-    [brand, loading, isBrandAdmin, isSuperAdmin, load]
+    [brand, loading, entitlement, isBrandAdmin, isSuperAdmin, load]
   );
 
   return <BrandContext.Provider value={value}>{children}</BrandContext.Provider>;

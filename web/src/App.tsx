@@ -30,6 +30,7 @@ import { AdminInvoicesPage } from './pages/admin/AdminInvoicesPage';
 import { AdminPaymentsPage } from './pages/admin/AdminPaymentsPage';
 import { PlatformBrandsPage } from './pages/platform/PlatformBrandsPage';
 import { BrandSettingsPage } from './pages/BrandSettingsPage';
+import { BillingPage } from './pages/BillingPage';
 import { PresupuestoPage } from './pages/PresupuestoPage';
 import { PresupuestoListPage } from './pages/PresupuestoListPage';
 import { FlexPage } from './pages/FlexPage';
@@ -83,6 +84,8 @@ export default function App() {
                 <Route path="/tiendanube" element={<Navigate to="/app" replace />} />
                 <Route path="/profile" element={<ProfilePage />} />
                 <Route path="/brand" element={<BrandSettingsPage />} />
+                <Route path="/app/settings/billing" element={<BillingPage />} />
+                <Route path="/billing" element={<BillingPage />} />
                 <Route path="/users" element={<Navigate to="/admin/users" replace />} />
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />

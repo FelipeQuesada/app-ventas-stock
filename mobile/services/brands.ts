@@ -12,17 +12,30 @@ import {
   writeBatch,
   limit,
 } from 'firebase/firestore';
-import type { Brand, BrandPaymentMethod, BrandStatus, PlanId } from '@advance-coat/shared';
+import type {
+  Brand,
+  BrandPaymentMethod,
+  BrandStatus,
+  PlanId,
+  SubscriptionBillingStatus,
+} from '@advance-coat/shared';
 import {
   DEFAULT_BRAND_ID,
   PLAN_DEFINITIONS,
+  TRIAL_MONTHS,
+  computeTrialEnd,
   generateInviteCode,
   normalizeBrandPaymentMethods,
   normalizeInviteCode,
+  normalizePlanId,
 } from '@advance-coat/shared';
 import { db } from '@/lib/firebase';
 
 const COLLECTION = 'brands';
+
+function mapTs(value: unknown): Date | undefined {
+  return (value as { toDate?: () => Date })?.toDate?.();
+}
 
 function mapBrand(id: string, data: Record<string, unknown>): Brand {
   return {
@@ -31,12 +44,22 @@ function mapBrand(id: string, data: Record<string, unknown>): Brand {
     slug: (data.slug as string) || id,
     logoUrl: (data.logoUrl as string) || undefined,
     ownerUid: (data.ownerUid as string) || '',
-    planId: ((data.planId as PlanId) in PLAN_DEFINITIONS
-      ? (data.planId as PlanId)
-      : 'starter') as PlanId,
+    planId: normalizePlanId(data.planId as string),
     status: (data.status as BrandStatus) || 'active',
     inviteCode: (data.inviteCode as string) || undefined,
-    planExpiresAt: (data.planExpiresAt as { toDate?: () => Date })?.toDate?.(),
+    planExpiresAt: mapTs(data.planExpiresAt),
+    trialStartedAt: mapTs(data.trialStartedAt),
+    trialEndsAt: mapTs(data.trialEndsAt),
+    currentPeriodStart: mapTs(data.currentPeriodStart),
+    currentPeriodEnd: mapTs(data.currentPeriodEnd),
+    subscriptionStatus: data.subscriptionStatus as SubscriptionBillingStatus | undefined,
+    mpPreapprovalId:
+      typeof data.mpPreapprovalId === 'string' ? data.mpPreapprovalId : undefined,
+    mpPayerEmail: typeof data.mpPayerEmail === 'string' ? data.mpPayerEmail : undefined,
+    billingExempt: data.billingExempt === true,
+    customAccess: data.customAccess === true || data.billingExempt === true,
+    lastActivityAt: mapTs(data.lastActivityAt),
+    inactivityWarnedAt: mapTs(data.inactivityWarnedAt),
     phone: (data.phone as string) || undefined,
     whatsapp:
       (typeof data.whatsapp === 'string' && data.whatsapp.trim()) ||
@@ -60,8 +83,8 @@ function mapBrand(id: string, data: Record<string, unknown>): Brand {
         ? data.telegramChatId.trim()
         : undefined,
     telegramEnabled: data.telegramEnabled !== false,
-    createdAt: (data.createdAt as { toDate?: () => Date })?.toDate?.(),
-    updatedAt: (data.updatedAt as { toDate?: () => Date })?.toDate?.(),
+    createdAt: mapTs(data.createdAt),
+    updatedAt: mapTs(data.updatedAt),
   };
 }
 
@@ -122,12 +145,22 @@ export async function createBrand(input: {
 }): Promise<Brand> {
   const id = input.id || doc(collection(db, COLLECTION)).id;
   const inviteCode = await allocateInviteCode();
+  const now = new Date();
+  const status = input.status ?? 'trial';
+  const trialEnds = computeTrialEnd(now, TRIAL_MONTHS);
   const payload = {
     name: input.name.trim(),
     slug: input.slug,
     ownerUid: input.ownerUid,
-    planId: input.planId ?? 'trial',
-    status: input.status ?? 'trial',
+    planId: status === 'trial' ? 'starter' : normalizePlanId(input.planId ?? 'starter'),
+    status,
+    subscriptionStatus: status === 'trial' ? 'trialing' : 'none',
+    trialStartedAt: status === 'trial' ? now : null,
+    trialEndsAt: status === 'trial' ? trialEnds : null,
+    planExpiresAt: status === 'trial' ? trialEnds : null,
+    billingExempt: false,
+    customAccess: false,
+    lastActivityAt: now,
     inviteCode,
     phone: input.phone?.trim() || null,
     email: input.email?.trim() || null,

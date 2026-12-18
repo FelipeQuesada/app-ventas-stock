@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { getFirestore, FieldValue } from 'firebase-admin/firestore';
+import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
 import { defineSecret } from 'firebase-functions/params';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
@@ -10,6 +10,24 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { buildCajaCierreText, buildCajaRetiroText } from './cajaMessages';
 import { buildSaleGroupTextFromDoc } from './saleGroupText';
 import { sendTelegramMessage } from './telegram';
+import {
+  ensurePlansConfigDoc,
+  loadPlansConfig,
+  priceForPlan,
+  applyApprovedSubscriptionPayment,
+  markBrandReadOnlyIfExpired,
+  toDate,
+} from './billing';
+import {
+  amountsMatch,
+  createPendingPreapproval,
+  getPayment,
+  getPreapproval,
+  isSandboxToken,
+  parseExternalReference,
+  updatePreapprovalStatus,
+} from './mercadopago';
+import { normalizePlanId, planDisplayName } from './sharedPlans';
 
 initializeApp();
 
@@ -275,10 +293,27 @@ async function runSealAdvanceLegacyBrandIds(force = false): Promise<SealResult> 
       name: 'Advance Coat',
       planId: 'enterprise',
       status: 'active',
+      billingExempt: true,
+      customAccess: true,
+      subscriptionStatus: 'active',
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     });
     summary.brandsCreated = 1;
+  } else {
+    const cur = advanceSnap.data() || {};
+    if (cur.billingExempt !== true) {
+      await advanceRef.set(
+        {
+          billingExempt: true,
+          customAccess: true,
+          planId: cur.planId || 'enterprise',
+          status: cur.status || 'active',
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
+    }
   }
 
   // Custom claims: necesario para que las queries list pasen las rules
@@ -633,5 +668,449 @@ export const remindMissingCajaCierreTelegram = onSchedule(
       return;
     }
     logger.info('Recordatorio de caja enviado', { dayId });
+  }
+);
+
+// ─── Billing / Mercado Pago / Trial ─────────────────────────────────────────
+
+const mpAccessToken = defineSecret('MP_ACCESS_TOKEN');
+
+const PUBLIC_WEB_URL =
+  process.env.CONTROL_PLUS_WEB_URL || 'https://control-plus.vercel.app';
+
+function requireAuthUid(request: { auth?: { uid?: string } }): string {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Tenés que iniciar sesión.');
+  return uid;
+}
+
+async function requireSuperAdmin(uid: string, email?: string): Promise<void> {
+  const profile = (await getFirestore().collection('users').doc(uid).get()).data();
+  const mail = (email || profile?.email || '').toString().toLowerCase();
+  const isSuper =
+    mail === 'felimq09@gmail.com' ||
+    profile?.role === 'super_admin' ||
+    (typeof profile?.email === 'string' && profile.email.toLowerCase() === 'felimq09@gmail.com');
+  if (!isSuper) {
+    throw new HttpsError('permission-denied', 'Solo administración general.');
+  }
+}
+
+async function assertBrandOwnerOrSuper(uid: string, brandId: string): Promise<{
+  brand: Record<string, unknown>;
+  isSuper: boolean;
+}> {
+  const db = getFirestore();
+  const [userSnap, brandSnap] = await Promise.all([
+    db.collection('users').doc(uid).get(),
+    db.collection('brands').doc(brandId).get(),
+  ]);
+  if (!brandSnap.exists) throw new HttpsError('not-found', 'Comercio no encontrado.');
+  const profile = userSnap.data();
+  const email = (profile?.email || '').toString().toLowerCase();
+  const isSuper =
+    email === 'felimq09@gmail.com' || profile?.role === 'super_admin';
+  const brand = brandSnap.data() || {};
+  if (!isSuper && brand.ownerUid !== uid && profile?.brandId !== brandId) {
+    throw new HttpsError('permission-denied', 'No podés gestionar este comercio.');
+  }
+  if (!isSuper && brand.ownerUid !== uid && profile?.role !== 'owner' && profile?.role !== 'admin') {
+    throw new HttpsError('permission-denied', 'Solo el dueño o un admin puede contratar.');
+  }
+  return { brand, isSuper };
+}
+
+/** Precios públicos (validados en servidor). */
+export const getPublicPlansConfig = onCall(
+  { region: 'southamerica-east1' },
+  async () => {
+    const cfg = await ensurePlansConfigDoc();
+    return {
+      currency: cfg.currency,
+      prices: cfg.prices,
+      trialMonths: 3,
+    };
+  }
+);
+
+/** Superadmin: actualizar precios en Firestore (fuente de verdad del cobro). */
+export const updatePlatformPlanPrices = onCall(
+  { region: 'southamerica-east1' },
+  async (request) => {
+    const uid = requireAuthUid(request);
+    await requireSuperAdmin(uid, request.auth?.token?.email as string | undefined);
+    const data = (request.data || {}) as { pro?: number; enterprise?: number };
+    const pro = Number(data.pro);
+    const enterprise = Number(data.enterprise);
+    if (!Number.isFinite(pro) || pro < 1 || !Number.isFinite(enterprise) || enterprise < 1) {
+      throw new HttpsError('invalid-argument', 'Precios inválidos.');
+    }
+    await getFirestore().doc('platformConfig/plans').set(
+      {
+        currency: 'ARS',
+        prices: { pro, enterprise },
+        updatedAt: FieldValue.serverTimestamp(),
+        updatedBy: uid,
+      },
+      { merge: true }
+    );
+    return { ok: true, prices: { pro, enterprise } };
+  }
+);
+
+/**
+ * Inicia contratación Pro/Empresa: crea preapproval pendiente en MP con el monto
+ * leído desde Firestore (no desde el cliente) y devuelve init_point.
+ */
+export const startBrandSubscriptionCheckout = onCall(
+  {
+    region: 'southamerica-east1',
+    secrets: [mpAccessToken],
+  },
+  async (request) => {
+    const uid = requireAuthUid(request);
+    const brandId = String((request.data as { brandId?: string })?.brandId || '').trim();
+    const planIdRaw = String((request.data as { planId?: string })?.planId || '').trim();
+    const planId = normalizePlanId(planIdRaw);
+    if (!brandId) throw new HttpsError('invalid-argument', 'Falta brandId.');
+    if (planId !== 'pro' && planId !== 'enterprise') {
+      throw new HttpsError('invalid-argument', 'Solo se pueden contratar Pro o Empresa.');
+    }
+
+    const { brand } = await assertBrandOwnerOrSuper(uid, brandId);
+    if (brand.billingExempt === true || brand.customAccess === true) {
+      throw new HttpsError(
+        'failed-precondition',
+        'Este comercio tiene un acuerdo personalizado. Contactá a soporte.'
+      );
+    }
+
+    const cfg = await ensurePlansConfigDoc();
+    const amount = priceForPlan(cfg, planId);
+    if (amount == null || amount <= 0) {
+      throw new HttpsError('failed-precondition', 'Precio no configurado para este plan.');
+    }
+
+    const payerEmail =
+      String((request.data as { payerEmail?: string })?.payerEmail || '').trim() ||
+      String(request.auth?.token?.email || brand.email || '').trim();
+    if (!payerEmail || !payerEmail.includes('@')) {
+      throw new HttpsError('invalid-argument', 'Necesitamos un email válido para Mercado Pago.');
+    }
+
+    const token = mpAccessToken.value();
+    if (!token) {
+      throw new HttpsError(
+        'failed-precondition',
+        'Mercado Pago no está configurado todavía (falta MP_ACCESS_TOKEN).'
+      );
+    }
+
+    const externalReference = `${brandId}|${planId}`;
+    const backUrl = `${PUBLIC_WEB_URL.replace(/\/$/, '')}/app/settings/billing?mp=return`;
+    const notificationUrl = `https://southamerica-east1-${process.env.GCLOUD_PROJECT}.cloudfunctions.net/mercadopagoWebhook`;
+
+    // Si ya hay preapproval activo del mismo plan, reutilizar init_point si está pending
+    const existingId = typeof brand.mpPreapprovalId === 'string' ? brand.mpPreapprovalId : '';
+    if (existingId) {
+      try {
+        const existing = await getPreapproval(token, existingId);
+        if (existing.status === 'pending' && (existing.init_point || existing.sandbox_init_point)) {
+          const init =
+            isSandboxToken(token) && existing.sandbox_init_point
+              ? existing.sandbox_init_point
+              : existing.init_point || existing.sandbox_init_point;
+          return {
+            ok: true,
+            amount,
+            currency: 'ARS',
+            planId,
+            preapprovalId: existing.id,
+            initPoint: init,
+            sandbox: isSandboxToken(token),
+            reused: true,
+          };
+        }
+      } catch (err) {
+        logger.warn('No se pudo reutilizar preapproval', { existingId, err });
+      }
+    }
+
+    const preapproval = await createPendingPreapproval({
+      accessToken: token,
+      reason: `Control+ ${planDisplayName(planId)} — suscripción mensual`,
+      externalReference,
+      payerEmail,
+      amount,
+      backUrl,
+      notificationUrl,
+    });
+
+    await getFirestore().collection('brands').doc(brandId).update({
+      mpPreapprovalId: preapproval.id,
+      mpPayerEmail: payerEmail,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+
+    const initPoint =
+      isSandboxToken(token) && preapproval.sandbox_init_point
+        ? preapproval.sandbox_init_point
+        : preapproval.init_point || preapproval.sandbox_init_point;
+
+    if (!initPoint) {
+      throw new HttpsError('internal', 'Mercado Pago no devolvió link de pago.');
+    }
+
+    return {
+      ok: true,
+      amount,
+      currency: 'ARS',
+      planId,
+      preapprovalId: preapproval.id,
+      initPoint,
+      sandbox: isSandboxToken(token),
+      reused: false,
+    };
+  }
+);
+
+/** Cancela renovación en MP; el acceso sigue hasta currentPeriodEnd. */
+export const cancelBrandSubscription = onCall(
+  {
+    region: 'southamerica-east1',
+    secrets: [mpAccessToken],
+  },
+  async (request) => {
+    const uid = requireAuthUid(request);
+    const brandId = String((request.data as { brandId?: string })?.brandId || '').trim();
+    if (!brandId) throw new HttpsError('invalid-argument', 'Falta brandId.');
+    const { brand } = await assertBrandOwnerOrSuper(uid, brandId);
+    const preapprovalId = typeof brand.mpPreapprovalId === 'string' ? brand.mpPreapprovalId : '';
+    if (!preapprovalId) {
+      throw new HttpsError('failed-precondition', 'No hay suscripción de Mercado Pago para cancelar.');
+    }
+    const token = mpAccessToken.value();
+    await updatePreapprovalStatus(token, preapprovalId, 'cancelled');
+    await getFirestore().collection('brands').doc(brandId).update({
+      subscriptionStatus: 'cancelled',
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    return { ok: true };
+  }
+);
+
+/** Webhook MP: reconsulta pago/preapproval y actualiza marca. */
+export const mercadopagoWebhook = onRequest(
+  {
+    region: 'southamerica-east1',
+    secrets: [mpAccessToken],
+  },
+  async (req, res) => {
+    if (req.method === 'OPTIONS') {
+      res.status(204).send('');
+      return;
+    }
+    try {
+      const token = mpAccessToken.value();
+      const type =
+        (req.query?.type as string) ||
+        (req.query?.topic as string) ||
+        (req.body?.type as string) ||
+        (req.body?.topic as string) ||
+        '';
+      const dataId =
+        (req.query?.['data.id'] as string) ||
+        (req.body?.data?.id as string) ||
+        (req.query?.id as string) ||
+        '';
+
+      if (!type || !dataId) {
+        res.status(200).json({ ignored: true });
+        return;
+      }
+
+      const cfg = await loadPlansConfig();
+
+      if (type === 'payment' || type === 'subscription_authorized_payment') {
+        const payment = await getPayment(token, String(dataId));
+        const ref =
+          parseExternalReference(payment.external_reference) ||
+          (payment.metadata &&
+          typeof payment.metadata === 'object' &&
+          typeof (payment.metadata as { brand_id?: string }).brand_id === 'string'
+            ? {
+                brandId: String((payment.metadata as { brand_id: string }).brand_id),
+                planId: String((payment.metadata as { plan_id?: string }).plan_id || 'pro'),
+              }
+            : null);
+
+        if (!ref) {
+          res.status(200).json({ ignored: true, reason: 'no_ref' });
+          return;
+        }
+
+        const expected = priceForPlan(cfg, ref.planId);
+        if (payment.status === 'approved') {
+          if (expected == null || !amountsMatch(payment.transaction_amount, expected)) {
+            logger.error('Pago con monto inesperado', {
+              paymentId: payment.id,
+              paid: payment.transaction_amount,
+              expected,
+              ref,
+            });
+            res.status(200).json({ ignored: true, reason: 'amount_mismatch' });
+            return;
+          }
+          await applyApprovedSubscriptionPayment({
+            brandId: ref.brandId,
+            planId: ref.planId,
+            amount: Number(payment.transaction_amount),
+            currency: payment.currency_id || 'ARS',
+            mpPaymentId: String(payment.id),
+            mpPreapprovalId: payment.point_of_interaction?.transaction_data?.subscription_id,
+            externalReference: payment.external_reference,
+            paidAt: payment.date_approved ? new Date(payment.date_approved) : new Date(),
+          });
+        } else if (['rejected', 'cancelled', 'refunded', 'charged_back'].includes(String(payment.status))) {
+          const brandRef = getFirestore().collection('brands').doc(ref.brandId);
+          const brandSnap = await brandRef.get();
+          if (brandSnap.exists) {
+            const periodEnd = toDate(brandSnap.data()?.currentPeriodEnd);
+            if (!periodEnd || periodEnd.getTime() < Date.now()) {
+              await brandRef.update({
+                status: 'past_due',
+                subscriptionStatus: 'past_due',
+                updatedAt: FieldValue.serverTimestamp(),
+              });
+            } else {
+              await brandRef.update({
+                subscriptionStatus: 'past_due',
+                updatedAt: FieldValue.serverTimestamp(),
+              });
+            }
+          }
+          await getFirestore().collection('subscriptionPayments').doc(String(payment.id)).set(
+            {
+              brandId: ref.brandId,
+              planId: normalizePlanId(ref.planId),
+              amount: Number(payment.transaction_amount || 0),
+              currency: payment.currency_id || 'ARS',
+              status: payment.status === 'rejected' ? 'rejected' : 'cancelled',
+              mpPaymentId: String(payment.id),
+              externalReference: payment.external_reference || null,
+              createdAt: FieldValue.serverTimestamp(),
+            },
+            { merge: true }
+          );
+        }
+        res.status(200).json({ ok: true });
+        return;
+      }
+
+      if (type === 'subscription_preapproval' || type === 'preapproval') {
+        const preapproval = await getPreapproval(token, String(dataId));
+        const ref = parseExternalReference(preapproval.external_reference);
+        if (ref) {
+          const patch: Record<string, unknown> = {
+            mpPreapprovalId: preapproval.id,
+            updatedAt: FieldValue.serverTimestamp(),
+          };
+          if (preapproval.status === 'authorized' || preapproval.status === 'active') {
+            patch.subscriptionStatus = 'active';
+          } else if (preapproval.status === 'cancelled') {
+            patch.subscriptionStatus = 'cancelled';
+          } else if (preapproval.status === 'paused') {
+            patch.subscriptionStatus = 'paused';
+          }
+          await getFirestore().collection('brands').doc(ref.brandId).update(patch);
+        }
+        res.status(200).json({ ok: true });
+        return;
+      }
+
+      res.status(200).json({ ignored: true });
+    } catch (err) {
+      logger.error('mercadopagoWebhook error', err);
+      res.status(500).json({ error: 'retry' });
+    }
+  }
+);
+
+/** Diario: pasa a read_only los trials/periodos vencidos; avisa inactividad. */
+export const reconcileSubscriptionsDaily = onSchedule(
+  {
+    schedule: '15 3 * * *',
+    timeZone: 'America/Argentina/Buenos_Aires',
+    region: 'southamerica-east1',
+  },
+  async () => {
+    const db = getFirestore();
+    const snap = await db.collection('brands').get();
+    const now = new Date();
+    let expired = 0;
+    for (const docSnap of snap.docs) {
+      const data = docSnap.data();
+      if (data.billingExempt === true || data.customAccess === true) continue;
+      const changed = await markBrandReadOnlyIfExpired(docSnap.id, now);
+      if (changed) expired += 1;
+
+      // Inactividad 3 meses (no cancela MP acá — solo marca inactive si no hay pago vigente)
+      const last =
+        toDate(data.lastActivityAt) || toDate(data.updatedAt) || toDate(data.createdAt);
+      if (!last) continue;
+      const inactiveLimit = new Date(now);
+      inactiveLimit.setMonth(inactiveLimit.getMonth() - 3);
+      const periodEnd = toDate(data.currentPeriodEnd) || toDate(data.planExpiresAt);
+      const hasPaidPeriod = periodEnd && periodEnd.getTime() >= now.getTime();
+      if (last.getTime() < inactiveLimit.getTime() && !hasPaidPeriod && data.status !== 'inactive') {
+        await docSnap.ref.update({
+          status: 'inactive',
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
+    }
+    logger.info('reconcileSubscriptionsDaily', { expired, brands: snap.size });
+  }
+);
+
+/** Superadmin: marcar acceso personalizado / asignar plan sin MP. */
+export const adminSetBrandBilling = onCall(
+  { region: 'southamerica-east1' },
+  async (request) => {
+    const uid = requireAuthUid(request);
+    await requireSuperAdmin(uid, request.auth?.token?.email as string | undefined);
+    const data = (request.data || {}) as {
+      brandId?: string;
+      planId?: string;
+      status?: string;
+      billingExempt?: boolean;
+      customAccess?: boolean;
+      currentPeriodEndIso?: string | null;
+      trialEndsAtIso?: string | null;
+    };
+    const brandId = String(data.brandId || '').trim();
+    if (!brandId) throw new HttpsError('invalid-argument', 'Falta brandId.');
+    const patch: Record<string, unknown> = { updatedAt: FieldValue.serverTimestamp() };
+    if (data.planId) patch.planId = normalizePlanId(data.planId);
+    if (data.status) patch.status = data.status;
+    if (typeof data.billingExempt === 'boolean') {
+      patch.billingExempt = data.billingExempt;
+      patch.customAccess = data.billingExempt;
+    }
+    if (typeof data.customAccess === 'boolean') {
+      patch.customAccess = data.customAccess;
+      if (data.customAccess) patch.billingExempt = true;
+    }
+    if (data.currentPeriodEndIso === null) patch.currentPeriodEnd = null;
+    else if (data.currentPeriodEndIso) {
+      patch.currentPeriodEnd = Timestamp.fromDate(new Date(data.currentPeriodEndIso));
+      patch.planExpiresAt = patch.currentPeriodEnd;
+    }
+    if (data.trialEndsAtIso === null) patch.trialEndsAt = null;
+    else if (data.trialEndsAtIso) {
+      patch.trialEndsAt = Timestamp.fromDate(new Date(data.trialEndsAtIso));
+    }
+    await getFirestore().collection('brands').doc(brandId).update(patch);
+    return { ok: true };
   }
 );

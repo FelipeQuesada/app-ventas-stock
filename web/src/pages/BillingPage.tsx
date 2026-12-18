@@ -1,0 +1,249 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { format } from 'date-fns';
+import { es } from 'date-fns/locale';
+import {
+  PLAN_DEFINITIONS,
+  evaluateBrandEntitlement,
+  formatCurrency,
+  mapSubscriptionBillingLabel,
+  normalizePlanId,
+} from '@advance-coat/shared';
+import { useAuth } from '../context/AuthContext';
+import { useBrand } from '../context/BrandContext';
+import {
+  cancelSubscription,
+  fetchPublicPlansConfig,
+  listBrandSubscriptionPayments,
+  startSubscriptionCheckout,
+} from '../services/billing';
+
+export function BillingPage() {
+  const { user } = useAuth();
+  const { brand, refreshBrand, isBrandAdmin } = useBrand();
+  const [prices, setPrices] = useState({ pro: 25000, enterprise: 65000 });
+  const [payments, setPayments] = useState<
+    Awaited<ReturnType<typeof listBrandSubscriptionPayments>>
+  >([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+
+  const entitlement = useMemo(
+    () => (brand ? evaluateBrandEntitlement(brand) : null),
+    [brand]
+  );
+
+  useEffect(() => {
+    void fetchPublicPlansConfig()
+      .then((cfg) => setPrices(cfg.prices))
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (!brand?.id) return;
+    void listBrandSubscriptionPayments(brand.id).then(setPayments);
+  }, [brand?.id]);
+
+  if (!brand) {
+    return <div className="loading-screen">Cargando plan…</div>;
+  }
+
+  const plan = PLAN_DEFINITIONS[normalizePlanId(brand.planId)];
+  const endsAt = entitlement?.paidPeriodEndsAt || entitlement?.trialEndsAt;
+
+  async function hire(planId: 'pro' | 'enterprise') {
+    if (!brand || !isBrandAdmin) return;
+    const amount = planId === 'pro' ? prices.pro : prices.enterprise;
+    const ok = window.confirm(
+      `Vas a contratar Control+ ${PLAN_DEFINITIONS[planId].name} por ${formatCurrency(amount)} por mes (ARS).\n\n` +
+        `El cobro es recurrente con Mercado Pago. El plan se activa cuando se confirme el primer pago.\n\n¿Continuar?`
+    );
+    if (!ok) return;
+    setBusy(planId);
+    setError('');
+    setMessage('');
+    try {
+      const result = await startSubscriptionCheckout({
+        brandId: brand.id,
+        planId,
+        payerEmail: user?.email || brand.email || undefined,
+      });
+      setMessage(
+        result.sandbox
+          ? 'Modo prueba de Mercado Pago: te redirigimos al checkout sandbox.'
+          : 'Te redirigimos a Mercado Pago para completar la suscripción.'
+      );
+      window.location.href = result.initPoint;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo iniciar el pago');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleCancel() {
+    if (!brand) return;
+    const ok = window.confirm(
+      'Vas a cancelar la renovación automática. Seguirás con acceso hasta el fin del período ya abonado. ¿Confirmar?'
+    );
+    if (!ok) return;
+    setBusy('cancel');
+    setError('');
+    try {
+      await cancelSubscription(brand.id);
+      await refreshBrand();
+      setMessage('Renovación cancelada. El acceso sigue hasta el vencimiento actual.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo cancelar');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <div style={{ maxWidth: 720 }}>
+      <div className="page-header" style={{ marginBottom: 16 }}>
+        <div>
+          <h2 style={{ margin: 0 }}>Plan y suscripción</h2>
+          <p className="muted" style={{ margin: '6px 0 0' }}>
+            Precios y activación se confirman en el servidor con Mercado Pago.
+          </p>
+        </div>
+        <Link to="/brand" className="btn btn-ghost btn-sm">
+          Volver a marca
+        </Link>
+      </div>
+
+      {error ? (
+        <div className="card" style={{ marginBottom: 12, borderColor: 'var(--danger, #c44)' }}>
+          {error}
+        </div>
+      ) : null}
+      {message ? (
+        <div className="card" style={{ marginBottom: 12 }}>
+          {message}
+        </div>
+      ) : null}
+
+      <div className="card" style={{ marginBottom: 16 }}>
+        <h3 className="card-title">Plan actual</h3>
+        <p style={{ margin: '0 0 8px' }}>
+          <strong>{plan.name}</strong>
+          {brand.billingExempt || brand.customAccess ? ' · Acceso personalizado' : null}
+        </p>
+        <p className="muted" style={{ margin: 0 }}>
+          Estado: {mapSubscriptionBillingLabel(brand.subscriptionStatus) || brand.status}
+          {entitlement?.daysRemaining != null
+            ? ` · ${entitlement.daysRemaining} día(s) restantes`
+            : ''}
+        </p>
+        {endsAt ? (
+          <p className="muted" style={{ margin: '8px 0 0' }}>
+            Vence el {format(endsAt, "d 'de' MMMM yyyy", { locale: es })}
+          </p>
+        ) : null}
+        {entitlement && !entitlement.canWrite ? (
+          <p style={{ margin: '12px 0 0', color: 'var(--danger, #b33)' }}>
+            Modo consulta: podés ver y descargar datos, pero no registrar operaciones hasta
+            contratar un plan.
+          </p>
+        ) : null}
+      </div>
+
+      {!brand.billingExempt && !brand.customAccess ? (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <h3 className="card-title">Contratar</h3>
+          <div style={{ display: 'grid', gap: 12 }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                gap: 12,
+                alignItems: 'center',
+                flexWrap: 'wrap',
+              }}
+            >
+              <div>
+                <strong>Pro</strong>
+                <div className="muted">{formatCurrency(prices.pro)} / mes</div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!!busy || !isBrandAdmin}
+                onClick={() => void hire('pro')}
+              >
+                {busy === 'pro' ? 'Redirigiendo…' : 'Contratar Pro'}
+              </button>
+            </div>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                gap: 12,
+                alignItems: 'center',
+                flexWrap: 'wrap',
+              }}
+            >
+              <div>
+                <strong>Empresa</strong>
+                <div className="muted">{formatCurrency(prices.enterprise)} / mes</div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!!busy || !isBrandAdmin}
+                onClick={() => void hire('enterprise')}
+              >
+                {busy === 'enterprise' ? 'Redirigiendo…' : 'Contratar Empresa'}
+              </button>
+            </div>
+          </div>
+          {brand.mpPreapprovalId && brand.subscriptionStatus === 'active' ? (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              style={{ marginTop: 16 }}
+              disabled={!!busy}
+              onClick={() => void handleCancel()}
+            >
+              {busy === 'cancel' ? 'Cancelando…' : 'Cancelar renovación'}
+            </button>
+          ) : null}
+          <p className="muted" style={{ marginTop: 12, fontSize: 13 }}>
+            A medida: escribinos por WhatsApp. No tiene precio fijo ni checkout automático.
+          </p>
+        </div>
+      ) : (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <p className="muted" style={{ margin: 0 }}>
+            Este comercio tiene condiciones personalizadas. Los cambios de plan los gestiona
+            la administración de Control+.
+          </p>
+        </div>
+      )}
+
+      <div className="card">
+        <h3 className="card-title">Historial de pagos</h3>
+        {payments.length === 0 ? (
+          <p className="muted" style={{ margin: 0 }}>
+            Todavía no hay cobros registrados.
+          </p>
+        ) : (
+          <ul style={{ margin: 0, paddingLeft: 18 }}>
+            {payments.map((p) => (
+              <li key={p.id} style={{ marginBottom: 8 }}>
+                {formatCurrency(p.amount)} · {p.status}
+                {p.paidAt || p.createdAt
+                  ? ` · ${format(p.paidAt || p.createdAt!, 'dd/MM/yyyy', { locale: es })}`
+                  : ''}
+                {` · ${PLAN_DEFINITIONS[normalizePlanId(p.planId)].name}`}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { Copy, RefreshCw } from 'lucide-react';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import {
@@ -191,6 +191,11 @@ export function BrandSettingsPage() {
         <h3 className="card-title">Tu marca</h3>
         <p className="muted">
           Plan: <strong>{plan.name}</strong> · Estado: {brand.status}
+        </p>
+        <p style={{ marginTop: 8 }}>
+          <Link to="/billing" className="btn btn-secondary btn-sm">
+            Plan y suscripción
+          </Link>
         </p>
 
         <form onSubmit={handleSaveBrand} style={{ marginTop: 16 }}>

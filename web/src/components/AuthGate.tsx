@@ -5,13 +5,15 @@ import { isSuperAdminRole } from '@advance-coat/shared';
 import { useAuth } from '../context/AuthContext';
 import { useBrand } from '../context/BrandContext';
 import { AppShell } from './AppShell';
-import { signOutUser } from '../services/auth';
+import { resendVerificationEmail, signOutUser } from '../services/auth';
 
 export function AuthGate() {
   const { user, profile, loading, profileError, refreshProfile } = useAuth();
-  const { brand, loading: brandLoading } = useBrand();
+  const { brand, loading: brandLoading, entitlement, canWrite } = useBrand();
   const location = useLocation();
   const [retrying, setRetrying] = useState(false);
+  const [resendingMail, setResendingMail] = useState(false);
+  const [mailMsg, setMailMsg] = useState('');
 
   // Un reintento automático si Auth llegó antes que el perfil del registro
   useEffect(() => {
@@ -111,10 +113,105 @@ export function AuthGate() {
     return <Navigate to="/platform" replace />;
   }
 
+  if (user && !user.emailVerified && !isSuperAdminRole(profile.role)) {
+    return (
+      <div className="loading-screen" style={{ flexDirection: 'column', gap: 12, padding: 24 }}>
+        <p style={{ margin: 0, textAlign: 'center', fontSize: 18, fontWeight: 600 }}>
+          Confirmá tu correo
+        </p>
+        <p className="muted" style={{ margin: 0, textAlign: 'center', maxWidth: 420 }}>
+          Te enviamos un email a <strong>{user.email}</strong>. Hasta confirmarlo no podés operar
+          el comercio.
+        </p>
+        {mailMsg ? <p className="muted">{mailMsg}</p> : null}
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={resendingMail}
+          onClick={() => {
+            setResendingMail(true);
+            setMailMsg('');
+            void resendVerificationEmail()
+              .then(() => setMailMsg('Listo: revisá tu bandeja (y spam).'))
+              .catch((err) => setMailMsg(err instanceof Error ? err.message : 'No se pudo reenviar'))
+              .finally(() => setResendingMail(false));
+          }}
+        >
+          {resendingMail ? 'Enviando…' : 'Reenviar correo'}
+        </button>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={() => {
+            void user.reload().then(() => window.location.reload());
+          }}
+        >
+          Ya confirmé
+        </button>
+        <button type="button" className="btn btn-ghost" onClick={() => void signOutUser()}>
+          Cerrar sesión
+        </button>
+      </div>
+    );
+  }
+
   // Legacy sin brandId: BrandContext ya opera como Advance; no bloquear la app.
+
+  const showTrialBanner =
+    brand &&
+    entitlement.daysRemaining != null &&
+    entitlement.daysRemaining <= 15 &&
+    entitlement.canWrite &&
+    !brand.billingExempt;
 
   return (
     <AppShell>
+      {showTrialBanner ? (
+        <div
+          style={{
+            background: 'var(--surface-2, #fff7e6)',
+            borderBottom: '1px solid var(--border, #ecd9a8)',
+            padding: '10px 16px',
+            display: 'flex',
+            gap: 12,
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <span>
+            Tu plan vence en <strong>{entitlement.daysRemaining} día(s)</strong>
+            {entitlement.trialEndsAt || entitlement.paidPeriodEndsAt
+              ? ` (${(entitlement.paidPeriodEndsAt || entitlement.trialEndsAt)!.toLocaleDateString('es-AR')})`
+              : ''}
+            .
+          </span>
+          <Link to="/billing" className="btn btn-primary btn-sm">
+            Ver planes
+          </Link>
+        </div>
+      ) : null}
+      {!canWrite && brand && !brand.billingExempt ? (
+        <div
+          style={{
+            background: 'var(--surface-2, #fdecea)',
+            borderBottom: '1px solid var(--border, #f0c2c0)',
+            padding: '10px 16px',
+            display: 'flex',
+            gap: 12,
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <span>
+            Modo consulta: {entitlement.reason}. Podés ver datos y contratar un plan.
+          </span>
+          <Link to="/billing" className="btn btn-primary btn-sm">
+            Contratar
+          </Link>
+        </div>
+      ) : null}
       <AnimatePresence mode="wait">
         <motion.div
           key={location.pathname}

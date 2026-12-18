@@ -58,15 +58,15 @@ const PLANS: LandingPlan[] = [
       { text: 'Sin estadísticas avanzadas', included: false },
       { text: 'Sin Telegram ni exports', included: false },
     ],
-    cta: 'Empezar gratis',
+    cta: 'Probar 3 meses gratis',
     popular: false,
-    per: 'Para siempre · alcance básico',
+    per: '3 meses gratis · sin tarjeta',
     href: '/register',
   },
   {
     id: 'pro',
     name: 'Pro',
-    monthly: 15000,
+    monthly: 25000,
     desc: 'Para crecer con equipo: más control, más alcance, más datos.',
     features: [
       { text: 'Todo lo de Inicio, sin tope de productos', included: true },
@@ -78,13 +78,14 @@ const PLANS: LandingPlan[] = [
       { text: 'Export Excel / PDF', included: true },
       { text: 'Historial ilimitado', included: true },
     ],
-    cta: 'Quiero Pro',
+    cta: 'Contratar Pro',
     popular: true,
+    href: '/register',
   },
   {
     id: 'empresa',
     name: 'Empresa',
-    monthly: 35000,
+    monthly: 65000,
     desc: 'Para operaciones grandes: más usuarios, Flex y soporte cercano.',
     features: [
       { text: 'Todo lo del plan Pro', included: true },
@@ -95,8 +96,9 @@ const PLANS: LandingPlan[] = [
       { text: 'Soporte prioritario por WhatsApp', included: true },
       { text: 'Capacitación / onboarding asistido', included: true },
     ],
-    cta: 'Hablar con ventas',
+    cta: 'Contratar Empresa',
     popular: false,
+    href: '/register',
   },
   {
     id: 'medida',
@@ -403,7 +405,6 @@ function useHeroCanvas(
 
 export function LandingPage() {
   const { user, loading } = useAuth();
-  const [yearly, setYearly] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [showTop, setShowTop] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -437,10 +438,7 @@ export function LandingPage() {
     meta.setAttribute('content', desc);
   }, []);
 
-  const perLabel = useMemo(
-    () => (yearly ? 'Facturado anualmente (20% off)' : 'Facturado mensualmente'),
-    [yearly]
-  );
+  const perLabel = 'Facturado mensualmente';
 
   if (loading) return <div className="loading-screen">Cargando…</div>;
   if (user) return <Navigate to="/app" replace />;
@@ -670,38 +668,17 @@ export function LandingPage() {
         <div className="lp-container">
           <div className="lp-center lp-reveal">
             <div className="lp-eyebrow">Planes</div>
-            <h2 className="lp-section-title">Empezá gratis. Pagá cuando necesites más alcance</h2>
+            <h2 className="lp-section-title">Probá Control+ gratis durante 3 meses</h2>
             <p className="lp-section-sub">
-              Inicio te deja operar el local. Pro y Empresa desbloquean equipo, estadísticas,
-              avisos, exports y módulos que multiplican el control.
+              Inicio te deja operar el local sin tarjeta. Pro y Empresa se contratan con cobro
+              mensual por Mercado Pago cuando necesites más alcance.
             </p>
-            <div className="lp-billing" role="group" aria-label="Facturación">
-              <button
-                type="button"
-                className={!yearly ? 'is-on' : undefined}
-                onClick={() => setYearly(false)}
-              >
-                Mensual
-              </button>
-              <button
-                type="button"
-                className={yearly ? 'is-on' : undefined}
-                onClick={() => setYearly(true)}
-              >
-                Anual <span className="lp-save">-20%</span>
-              </button>
-            </div>
           </div>
 
           <div className="lp-plans">
             {PLANS.map((plan) => {
               const isCustom = plan.monthly === null;
-              const amount =
-                plan.monthly === null || plan.monthly === 0
-                  ? plan.monthly
-                  : yearly
-                    ? Math.round(plan.monthly * 0.8)
-                    : plan.monthly;
+              const amount = plan.monthly;
               const ctaHref = plan.href ?? whatsappUrl(plan.name);
               const external = !plan.href;
               return (
@@ -725,7 +702,7 @@ export function LandingPage() {
                     )}
                   </p>
                   <p className="lp-plan-per">
-                    {plan.per ?? (plan.monthly === 0 ? 'Para siempre · 1 usuario' : perLabel)}
+                    {plan.per ?? (plan.monthly === 0 ? '3 meses gratis · 1 usuario' : perLabel)}
                   </p>
                   <ul>
                     {plan.features.map((feature) => (
@@ -818,9 +795,9 @@ export function LandingPage() {
           </div>
 
           <p className="lp-note">
-            Precios en pesos argentinos (ARS). En Inicio las estadísticas avanzadas están limitadas;
-            se desbloquean desde Pro. Los cobros online se habilitan próximamente; por ahora
-            coordinamos planes pagos por WhatsApp.
+            Precios en pesos argentinos (ARS). La prueba de Inicio dura 3 meses calendario y no
+            pide tarjeta. Pro y Empresa se contratan con suscripción mensual por Mercado Pago.
+            El plan A medida se coordina por WhatsApp.
           </p>
         </div>
       </section>
