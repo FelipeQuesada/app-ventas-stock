@@ -46,13 +46,14 @@ export function getAuthErrorMessage(error: unknown): string {
 
   switch (code) {
     case 'auth/email-already-in-use':
-      return 'Ese email ya está registrado. Iniciá sesión o recuperá la contraseña. Si querés otra marca de prueba, usá otro email.';
+    case 'auth/already-registered':
+      return 'Ese email ya está registrado. Iniciá sesión con esa cuenta. Para crear otra marca usá un email distinto.';
     case 'auth/invalid-email':
       return 'El email no es válido.';
     case 'auth/weak-password':
       return 'La contraseña debe tener al menos 6 caracteres.';
     case 'auth/register-password-mismatch':
-      return 'Ese email ya tiene cuenta, pero la contraseña no coincide. Usá “¿Olvidaste tu contraseña?” en Iniciar sesión, o registrate con otro email.';
+      return 'Ese email ya está registrado, pero la contraseña no coincide. Iniciá sesión o recuperá la contraseña. Para otra marca usá otro email.';
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
     case 'auth/user-not-found':
@@ -347,19 +348,30 @@ export async function registerBrandOwner(input: {
           ) {
             throw accessError(
               'auth/register-password-mismatch',
-              'Ese email ya tiene cuenta, pero la contraseña no coincide. Usá “¿Olvidaste tu contraseña?” en Iniciar sesión, o registrate con otro email.'
+              'Ese email ya está registrado, pero la contraseña no coincide. Iniciá sesión o recuperá la contraseña. Para otra marca usá otro email.'
             );
           }
           throw signErr;
         }
         const existing = await getUserProfile(user.uid);
         if (existing?.brandId) {
-          return { user, brandId: existing.brandId };
+          // Ya es empleado/dueño de una marca (p. ej. Advance): no crear otra con el mismo email.
+          await signOut(auth);
+          throw accessError(
+            'auth/already-registered',
+            'Ese email ya está registrado. Iniciá sesión con esa cuenta. Para crear otra marca usá un email distinto.'
+          );
         }
         const owned = await findBrandByOwnerUid(user.uid);
         if (owned) {
           const repaired = await repairOwnerProfileIfMissing(user);
-          if (repaired?.brandId) return { user, brandId: repaired.brandId };
+          if (repaired?.brandId) {
+            await signOut(auth);
+            throw accessError(
+              'auth/already-registered',
+              'Ese email ya está registrado. Iniciá sesión con esa cuenta. Para crear otra marca usá un email distinto.'
+            );
+          }
         }
       } else {
         throw err;
