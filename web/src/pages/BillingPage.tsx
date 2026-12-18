@@ -85,7 +85,7 @@ export function BillingPage() {
       const afterStatus = after?.subscriptionStatus || after?.status || '';
       const activated =
         afterStatus !== beforeStatus &&
-        (afterStatus === 'active' || after?.subscriptionStatus === 'authorized');
+        (after?.subscriptionStatus === 'active' || after?.status === 'active');
       if (activated) {
         setMessage('Pago recibido. Tu plan ya está activo.');
       } else {
