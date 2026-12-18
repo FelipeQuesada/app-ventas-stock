@@ -46,11 +46,13 @@ export function getAuthErrorMessage(error: unknown): string {
 
   switch (code) {
     case 'auth/email-already-in-use':
-      return 'Ese email ya está registrado. Probá iniciar sesión o recuperar la contraseña.';
+      return 'Ese email ya está registrado. Iniciá sesión o recuperá la contraseña. Si querés otra marca de prueba, usá otro email.';
     case 'auth/invalid-email':
       return 'El email no es válido.';
     case 'auth/weak-password':
       return 'La contraseña debe tener al menos 6 caracteres.';
+    case 'auth/register-password-mismatch':
+      return 'Ese email ya tiene cuenta, pero la contraseña no coincide. Usá “¿Olvidaste tu contraseña?” en Iniciar sesión, o registrate con otro email.';
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
     case 'auth/user-not-found':
@@ -333,8 +335,23 @@ export async function registerBrandOwner(input: {
       const code = (err as { code?: string })?.code;
       // Auth quedó de un intento anterior: entrar y completar marca/perfil
       if (code === 'auth/email-already-in-use') {
-        const signed = await signInWithEmailAndPassword(auth, email, input.password);
-        user = signed.user;
+        try {
+          const signed = await signInWithEmailAndPassword(auth, email, input.password);
+          user = signed.user;
+        } catch (signErr) {
+          const signCode = (signErr as { code?: string })?.code;
+          if (
+            signCode === 'auth/invalid-credential' ||
+            signCode === 'auth/wrong-password' ||
+            signCode === 'auth/user-not-found'
+          ) {
+            throw accessError(
+              'auth/register-password-mismatch',
+              'Ese email ya tiene cuenta, pero la contraseña no coincide. Usá “¿Olvidaste tu contraseña?” en Iniciar sesión, o registrate con otro email.'
+            );
+          }
+          throw signErr;
+        }
         const existing = await getUserProfile(user.uid);
         if (existing?.brandId) {
           return { user, brandId: existing.brandId };
