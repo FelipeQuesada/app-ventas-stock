@@ -25,6 +25,7 @@ import {
   getPayment,
   getPreapproval,
   isMpTestPayerEmail,
+  isPayerCollectorMismatch,
   isSandboxToken,
   mercadopagoUserMessage,
   parseExternalReference,
@@ -809,28 +810,63 @@ export const startBrandSubscriptionCheckout = onCall(
       );
     }
 
-    const sandbox = isSandboxToken(token);
-    // Con token TEST-, MP exige pagador de prueba (no Gmail real).
+    // Prefijo TEST- = sandbox clásico. Credenciales APP_USR- pueden ser test u prod.
+    // Si el cliente manda un @testuser.com, lo usamos. Si no, y hay mismatch, reintentamos.
+    let sandbox = isSandboxToken(token) || isMpTestPayerEmail(requestedPayerEmail);
     let payerEmail = requestedPayerEmail;
     let sandboxPayerPassword: string | undefined;
     let sandboxPayerNote: string | undefined;
-    if (sandbox && !isMpTestPayerEmail(payerEmail)) {
-      try {
-        const sandboxPayer = await ensureSandboxPayer(token);
-        payerEmail = sandboxPayer.email;
-        sandboxPayerPassword = sandboxPayer.password;
+
+    async function switchToSandboxPayer(reason: string) {
+      // Preferir email de prueba que ya mandó el cliente
+      if (isMpTestPayerEmail(requestedPayerEmail)) {
+        payerEmail = requestedPayerEmail;
+        sandbox = true;
         sandboxPayerNote =
-          'Modo prueba de Mercado Pago: en el checkout tenés que iniciar sesión con el usuario de prueba (email/clave que te mostramos), no con tu Gmail.';
-        logger.info('Checkout sandbox con pagador de prueba', {
+          'Modo prueba: en Mercado Pago iniciá sesión con esa cuenta comprador de prueba (y su clave del panel), no con tu Gmail.';
+        logger.info('Checkout con pagador de prueba del cliente', {
           brandId,
-          requestedPayerEmail,
+          reason,
           payerEmail,
         });
+        // Guardar para reusos
+        await getFirestore()
+          .doc('platformConfig/mercadopago')
+          .set(
+            {
+              sandboxPayerEmail: payerEmail,
+              updatedAt: FieldValue.serverTimestamp(),
+            },
+            { merge: true }
+          );
+        return;
+      }
+      const sandboxPayer = await ensureSandboxPayer(token);
+      payerEmail = sandboxPayer.email;
+      sandboxPayerPassword = sandboxPayer.password;
+      sandbox = true;
+      sandboxPayerNote =
+        'Modo prueba de Mercado Pago: en el checkout iniciá sesión con el usuario de prueba (email/clave de abajo), no con tu Gmail.';
+      logger.info('Checkout con pagador de prueba MP', {
+        brandId,
+        reason,
+        requestedPayerEmail,
+        payerEmail,
+      });
+    }
+
+    if (isMpTestPayerEmail(payerEmail)) {
+      sandbox = true;
+      sandboxPayerNote =
+        'Modo prueba: en Mercado Pago iniciá sesión con la cuenta comprador de prueba, no con tu Gmail.';
+    } else if (sandbox) {
+      try {
+        await switchToSandboxPayer('token_test_prefix');
       } catch (err) {
         logger.error('No se pudo obtener pagador de prueba MP', err);
         throw new HttpsError(
           'failed-precondition',
-          'En modo prueba necesitás un usuario de prueba de Mercado Pago. Creá uno en Developers → Tu aplicación → Usuarios de prueba y usá ese email, o reintentá para que la app cree uno automático.'
+          'Con credenciales de prueba, pegá el email de un comprador @testuser.com (Developers → Cuentas de prueba → Crear comprador) y reintentá.'
         );
       }
     }
@@ -845,7 +881,7 @@ export const startBrandSubscriptionCheckout = onCall(
         const existing = await getPreapproval(token, existingId);
         if (existing.status === 'pending' && (existing.init_point || existing.sandbox_init_point)) {
           const init =
-            sandbox && existing.sandbox_init_point
+            (sandbox || existing.sandbox_init_point) && existing.sandbox_init_point
               ? existing.sandbox_init_point
               : existing.init_point || existing.sandbox_init_point;
           return {
@@ -855,7 +891,7 @@ export const startBrandSubscriptionCheckout = onCall(
             planId,
             preapprovalId: existing.id,
             initPoint: init,
-            sandbox,
+            sandbox: sandbox || Boolean(existing.sandbox_init_point),
             reused: true,
             sandboxPayerEmail: sandbox ? payerEmail : undefined,
             sandboxPayerPassword: sandbox ? sandboxPayerPassword : undefined,
@@ -878,8 +914,46 @@ export const startBrandSubscriptionCheckout = onCall(
         backUrl,
       });
     } catch (err) {
-      logger.error('createPendingPreapproval failed', err);
-      throw new HttpsError('failed-precondition', mercadopagoUserMessage(err));
+      if (isPayerCollectorMismatch(err)) {
+        if (!isMpTestPayerEmail(payerEmail)) {
+          try {
+            await switchToSandboxPayer('payer_collector_mismatch');
+          } catch (switchErr) {
+            logger.error('No hay pagador de prueba disponible', switchErr);
+            throw new HttpsError(
+              'failed-precondition',
+              'Mercado Pago exige un comprador de prueba. En Developers → Tu app → Cuentas de prueba, creá un Comprador, copiá el email @testuser.com, pegalo en la pantalla de pago y reintentá.'
+            );
+          }
+        }
+        try {
+          // No reutilizar un preapproval viejo creado con Gmail real
+          if (existingId) {
+            await getFirestore().collection('brands').doc(brandId).update({
+              mpPreapprovalId: FieldValue.delete(),
+              updatedAt: FieldValue.serverTimestamp(),
+            });
+          }
+          preapproval = await createPendingPreapproval({
+            accessToken: token,
+            reason: `Control+ ${planDisplayName(planId)} mensual`,
+            externalReference,
+            payerEmail,
+            amount,
+            backUrl,
+          });
+        } catch (retryErr) {
+          logger.error('Retry con pagador de prueba falló', retryErr);
+          throw new HttpsError(
+            'failed-precondition',
+            mercadopagoUserMessage(retryErr) +
+              ' Verificá que el email sea de una cuenta Comprador creada en la misma aplicación de Mercado Pago.'
+          );
+        }
+      } else {
+        logger.error('createPendingPreapproval failed', err);
+        throw new HttpsError('failed-precondition', mercadopagoUserMessage(err));
+      }
     }
 
     await getFirestore().collection('brands').doc(brandId).update({
@@ -889,7 +963,7 @@ export const startBrandSubscriptionCheckout = onCall(
     });
 
     const initPoint =
-      sandbox && preapproval.sandbox_init_point
+      (sandbox || preapproval.sandbox_init_point) && preapproval.sandbox_init_point
         ? preapproval.sandbox_init_point
         : preapproval.init_point || preapproval.sandbox_init_point;
 
@@ -899,6 +973,8 @@ export const startBrandSubscriptionCheckout = onCall(
         'Mercado Pago no devolvió link de pago. Revisá el Access Token y que la app tenga Suscripciones habilitadas.'
       );
     }
+
+    sandbox = sandbox || Boolean(preapproval.sandbox_init_point);
 
     return {
       ok: true,

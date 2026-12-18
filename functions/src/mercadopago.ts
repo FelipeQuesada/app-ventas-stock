@@ -97,8 +97,18 @@ export function mercadopagoUserMessage(err: unknown): string {
   return 'No se pudo crear el checkout en Mercado Pago. Reintentá en unos minutos.';
 }
 
+/**
+ * Credenciales de prueba clásicas empiezan con TEST-.
+ * Las nuevas de Applications también usan APP_USR- (igual que prod): no alcanza el prefijo.
+ */
 export function isSandboxToken(accessToken: string): boolean {
-  return accessToken.trim().startsWith('TEST-');
+  const t = accessToken.trim();
+  return t.startsWith('TEST-') || t.startsWith('TEST_');
+}
+
+export function isPayerCollectorMismatch(err: unknown): boolean {
+  const raw = err instanceof Error ? err.message : String(err);
+  return /both payer and collector must be real or test/i.test(raw);
 }
 
 /** Emails de usuarios de prueba de MP (panel Developers o API). */
@@ -106,7 +116,7 @@ export function isMpTestPayerEmail(email: string): boolean {
   const e = email.trim().toLowerCase();
   return (
     e.endsWith('@testuser.com') ||
-    e.includes('+test') ||
+    e.includes('@testuser.') ||
     /^test_user_/i.test(e) ||
     e.endsWith('@mailinator.com')
   );
@@ -118,17 +128,11 @@ export type MpTestUser = {
   password?: string;
 };
 
-/** Crea un comprador de prueba (MLA) para usar con Access Token TEST-. */
-export async function createMpTestUser(accessToken: string): Promise<MpTestUser> {
-  const body = await mpFetch<{
-    id?: number | string;
-    email?: string;
-    nickname?: string;
-    password?: string;
-  }>(accessToken, '/users/test_user', {
-    method: 'POST',
-    body: JSON.stringify({ site_id: 'MLA' }),
-  });
+function mapMpTestUser(body: {
+  id?: number | string;
+  email?: string;
+  password?: string;
+}): MpTestUser {
   const email = String(body.email || '').trim();
   if (!email) {
     throw new Error('Mercado Pago no devolvió email de usuario de prueba.');
@@ -138,6 +142,32 @@ export async function createMpTestUser(accessToken: string): Promise<MpTestUser>
     email,
     password: body.password ? String(body.password) : undefined,
   };
+}
+
+/** Crea un comprador de prueba (MLA). Prueba endpoints nuevos y legacy. */
+export async function createMpTestUser(accessToken: string): Promise<MpTestUser> {
+  try {
+    const body = await mpFetch<{
+      id?: number | string;
+      email?: string;
+      password?: string;
+    }>(accessToken, '/users/test', {
+      method: 'POST',
+      body: JSON.stringify({ site_id: 'MLA', description: 'Control+ sandbox buyer' }),
+    });
+    return mapMpTestUser(body);
+  } catch (err) {
+    logger.warn('POST /users/test falló; reintento legacy /users/test_user', err);
+    const body = await mpFetch<{
+      id?: number | string;
+      email?: string;
+      password?: string;
+    }>(accessToken, '/users/test_user', {
+      method: 'POST',
+      body: JSON.stringify({ site_id: 'MLA' }),
+    });
+    return mapMpTestUser(body);
+  }
 }
 
 /**

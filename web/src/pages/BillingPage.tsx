@@ -80,6 +80,14 @@ export function BillingPage() {
         setMessage(sandboxMsg);
         setMpInitPoint(result.initPoint);
       } else {
+        const okReal = window.confirm(
+          'ATENCIÓN: Mercado Pago está en PRODUCCIÓN.\n\n' +
+            'El cobro será con plata real. Para pruebas usá Access Token de PRUEBA + comprador de Cuentas de prueba.\n\n¿Cobrar de verdad?'
+        );
+        if (!okReal) {
+          setMessage('Cancelado: no se abrió Mercado Pago.');
+          return;
+        }
         setMessage('Te redirigimos a Mercado Pago para completar la suscripción.');
         window.location.href = result.initPoint;
       }

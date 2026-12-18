@@ -40,6 +40,8 @@ function PaymentRequiredScreen({
   const [msg, setMsg] = useState('');
   const [msgOk, setMsgOk] = useState(false);
   const [mpInitPoint, setMpInitPoint] = useState<string | null>(null);
+  /** Email de la cuenta COMPRADOR de prueba en MP (no el Gmail de Control+). */
+  const [testBuyerEmail, setTestBuyerEmail] = useState('');
 
   useEffect(() => {
     void fetchPublicPlansConfig()
@@ -77,8 +79,35 @@ function PaymentRequiredScreen({
           <h2>Completá el pago</h2>
           <p className="subtitle">
             Elegí el plan y te redirigimos a Mercado Pago. Cuando el pago figure aprobado, esta
-            pantalla se abre sola.
+            pantalla se cierra sola.
           </p>
+
+          <div className="verify-email-tips" style={{ marginBottom: 16 }}>
+            <p>
+              Estás usando <strong>credenciales de prueba</strong> de Mercado Pago. Tu Gmail (
+              {email || 'cuenta'}) no sirve como pagador. Creá un comprador en{' '}
+              <a
+                href="https://www.mercadopago.com.ar/developers/panel/app"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Developers → Tu app → Cuentas de prueba
+              </a>{' '}
+              (tipo <strong>Comprador</strong>) y pegá acá el email <code>@testuser.com</code>.
+            </p>
+          </div>
+
+          <div className="field" style={{ textAlign: 'left', marginBottom: 14 }}>
+            <label htmlFor="mpTestBuyer">Email comprador de prueba (MP)</label>
+            <input
+              id="mpTestBuyer"
+              type="email"
+              value={testBuyerEmail}
+              onChange={(e) => setTestBuyerEmail(e.target.value)}
+              placeholder="ej: test_user_xxxxx@testuser.com"
+              autoComplete="off"
+            />
+          </div>
 
           <div className="register-plan-options" role="radiogroup" aria-label="Plan">
             <label className={`register-plan-option ${planId === 'pro' ? 'is-selected' : ''}`}>
@@ -141,6 +170,14 @@ function PaymentRequiredScreen({
                 className="btn btn-primary"
                 disabled={busy || checking}
                 onClick={() => {
+                  const buyer = testBuyerEmail.trim().toLowerCase();
+                  if (!buyer.includes('@')) {
+                    setMsgOk(false);
+                    setMsg(
+                      'Pegá el email del comprador de prueba de Mercado Pago (@testuser.com) antes de pagar.'
+                    );
+                    return;
+                  }
                   setBusy(true);
                   setMsg('');
                   setMsgOk(false);
@@ -148,15 +185,32 @@ function PaymentRequiredScreen({
                   void startSubscriptionCheckout({
                     brandId,
                     planId,
-                    payerEmail: email || undefined,
+                    payerEmail: buyer,
                   })
                     .then((result) => {
                       const hint = formatSandboxCheckoutMessage(result);
-                      if (hint) {
+                      if (hint || result.sandbox) {
                         setMsgOk(true);
-                        setMsg(hint);
+                        setMsg(
+                          hint ||
+                            `Checkout listo. En Mercado Pago iniciá sesión con el comprador de prueba (${buyer}): usuario y clave los da el panel de Cuentas de prueba (no es Gmail).`
+                        );
                         setMpInitPoint(result.initPoint);
                       } else {
+                        const okReal = window.confirm(
+                          'ATENCIÓN: las credenciales de Mercado Pago son de PRODUCCIÓN.\n\n' +
+                            'Si seguís, el cobro es con plata real ($' +
+                            (planId === 'pro' ? prices.pro : prices.enterprise).toLocaleString(
+                              'es-AR'
+                            ) +
+                            ').\n\n' +
+                            'Para probar sin cobrar, en Firebase usá el Access Token de PRUEBA y un comprador de Cuentas de prueba.\n\n¿Cobrar de verdad?'
+                        );
+                        if (!okReal) {
+                          setMsgOk(false);
+                          setMsg('Cancelado: no se abrió Mercado Pago (evitaste un cobro real).');
+                          return;
+                        }
                         window.location.href = result.initPoint;
                       }
                     })

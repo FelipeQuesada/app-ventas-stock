@@ -44,6 +44,7 @@ export async function fetchPublicPlansConfig(): Promise<{
 export async function startSubscriptionCheckout(input: {
   brandId: string;
   planId: 'pro' | 'enterprise';
+  /** Con credenciales de prueba de MP, tiene que ser un email @testuser.com (cuenta comprador). */
   payerEmail?: string;
 }): Promise<{
   ok: boolean;
