@@ -15,6 +15,7 @@ import { AppShell } from './AppShell';
 import { signOutUser } from '../services/auth';
 import {
   fetchPublicPlansConfig,
+  formatSandboxCheckoutMessage,
   getCallableErrorMessage,
   startSubscriptionCheckout,
 } from '../services/billing';
@@ -38,6 +39,7 @@ function PaymentRequiredScreen({
   const [checking, setChecking] = useState(false);
   const [msg, setMsg] = useState('');
   const [msgOk, setMsgOk] = useState(false);
+  const [mpInitPoint, setMpInitPoint] = useState<string | null>(null);
 
   useEffect(() => {
     void fetchPublicPlansConfig()
@@ -114,35 +116,60 @@ function PaymentRequiredScreen({
           </div>
 
           {msg ? (
-            <p className={`verify-email-msg ${msgOk ? 'is-ok' : 'is-warn'}`}>{msg}</p>
+            <p
+              className={`verify-email-msg ${msgOk ? 'is-ok' : 'is-warn'}`}
+              style={{ whiteSpace: 'pre-wrap' }}
+            >
+              {msg}
+            </p>
           ) : null}
 
           <div className="paywall-actions">
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={busy || checking}
-              onClick={() => {
-                setBusy(true);
-                setMsg('');
-                setMsgOk(false);
-                void startSubscriptionCheckout({
-                  brandId,
-                  planId,
-                  payerEmail: email || undefined,
-                })
-                  .then((result) => {
-                    window.location.href = result.initPoint;
+            {mpInitPoint ? (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  window.location.href = mpInitPoint;
+                }}
+              >
+                Ir a Mercado Pago
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={busy || checking}
+                onClick={() => {
+                  setBusy(true);
+                  setMsg('');
+                  setMsgOk(false);
+                  setMpInitPoint(null);
+                  void startSubscriptionCheckout({
+                    brandId,
+                    planId,
+                    payerEmail: email || undefined,
                   })
-                  .catch((err) => {
-                    setMsgOk(false);
-                    setMsg(getCallableErrorMessage(err, 'No se pudo abrir Mercado Pago'));
-                  })
-                  .finally(() => setBusy(false));
-              }}
-            >
-              {busy ? 'Abriendo Mercado Pago…' : `Pagar ${PLAN_DEFINITIONS[planId].name}`}
-            </button>
+                    .then((result) => {
+                      const hint = formatSandboxCheckoutMessage(result);
+                      if (hint) {
+                        setMsgOk(true);
+                        setMsg(hint);
+                        setMpInitPoint(result.initPoint);
+                      } else {
+                        window.location.href = result.initPoint;
+                      }
+                    })
+                    .catch((err) => {
+                      setMsgOk(false);
+                      setMsg(getCallableErrorMessage(err, 'No se pudo abrir Mercado Pago'));
+                    })
+                    .finally(() => setBusy(false));
+                }}
+              >
+                {busy ? 'Abriendo Mercado Pago…' : `Pagar ${PLAN_DEFINITIONS[planId].name}`}
+              </button>
+            )}
             <button
               type="button"
               className="btn btn-secondary"

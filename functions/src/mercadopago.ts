@@ -82,6 +82,12 @@ export function mercadopagoUserMessage(err: unknown): string {
       'copiá el Access Token de prueba (TEST-…) o producción y actualizá el secreto MP_ACCESS_TOKEN.'
     );
   }
+  if (/both payer and collector must be real or test/i.test(raw)) {
+    return (
+      'En modo prueba, el pagador también tiene que ser un usuario de prueba de Mercado Pago ' +
+      '(no un Gmail real). La app puede crear uno automáticamente; reintentá contratar.'
+    );
+  }
   if (status === 400 || /Mercado Pago 400/i.test(raw)) {
     return `Mercado Pago rechazó la suscripción: ${raw.replace(/^Mercado Pago \d+:\s*/i, '')}`;
   }
@@ -93,6 +99,45 @@ export function mercadopagoUserMessage(err: unknown): string {
 
 export function isSandboxToken(accessToken: string): boolean {
   return accessToken.trim().startsWith('TEST-');
+}
+
+/** Emails de usuarios de prueba de MP (panel Developers o API). */
+export function isMpTestPayerEmail(email: string): boolean {
+  const e = email.trim().toLowerCase();
+  return (
+    e.endsWith('@testuser.com') ||
+    e.includes('+test') ||
+    /^test_user_/i.test(e) ||
+    e.endsWith('@mailinator.com')
+  );
+}
+
+export type MpTestUser = {
+  id: number | string;
+  email: string;
+  password?: string;
+};
+
+/** Crea un comprador de prueba (MLA) para usar con Access Token TEST-. */
+export async function createMpTestUser(accessToken: string): Promise<MpTestUser> {
+  const body = await mpFetch<{
+    id?: number | string;
+    email?: string;
+    nickname?: string;
+    password?: string;
+  }>(accessToken, '/users/test_user', {
+    method: 'POST',
+    body: JSON.stringify({ site_id: 'MLA' }),
+  });
+  const email = String(body.email || '').trim();
+  if (!email) {
+    throw new Error('Mercado Pago no devolvió email de usuario de prueba.');
+  }
+  return {
+    id: body.id ?? '',
+    email,
+    password: body.password ? String(body.password) : undefined,
+  };
 }
 
 /**

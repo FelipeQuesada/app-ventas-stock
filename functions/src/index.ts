@@ -20,9 +20,11 @@ import {
 } from './billing';
 import {
   amountsMatch,
+  createMpTestUser,
   createPendingPreapproval,
   getPayment,
   getPreapproval,
+  isMpTestPayerEmail,
   isSandboxToken,
   mercadopagoUserMessage,
   parseExternalReference,
@@ -792,10 +794,10 @@ export const startBrandSubscriptionCheckout = onCall(
       throw new HttpsError('failed-precondition', 'Precio no configurado para este plan.');
     }
 
-    const payerEmail =
+    const requestedPayerEmail =
       String((request.data as { payerEmail?: string })?.payerEmail || '').trim() ||
       String(request.auth?.token?.email || brand.email || '').trim();
-    if (!payerEmail || !payerEmail.includes('@')) {
+    if (!requestedPayerEmail || !requestedPayerEmail.includes('@')) {
       throw new HttpsError('invalid-argument', 'Necesitamos un email válido para Mercado Pago.');
     }
 
@@ -805,6 +807,32 @@ export const startBrandSubscriptionCheckout = onCall(
         'failed-precondition',
         'Mercado Pago no está configurado todavía (falta MP_ACCESS_TOKEN).'
       );
+    }
+
+    const sandbox = isSandboxToken(token);
+    // Con token TEST-, MP exige pagador de prueba (no Gmail real).
+    let payerEmail = requestedPayerEmail;
+    let sandboxPayerPassword: string | undefined;
+    let sandboxPayerNote: string | undefined;
+    if (sandbox && !isMpTestPayerEmail(payerEmail)) {
+      try {
+        const sandboxPayer = await ensureSandboxPayer(token);
+        payerEmail = sandboxPayer.email;
+        sandboxPayerPassword = sandboxPayer.password;
+        sandboxPayerNote =
+          'Modo prueba de Mercado Pago: en el checkout tenés que iniciar sesión con el usuario de prueba (email/clave que te mostramos), no con tu Gmail.';
+        logger.info('Checkout sandbox con pagador de prueba', {
+          brandId,
+          requestedPayerEmail,
+          payerEmail,
+        });
+      } catch (err) {
+        logger.error('No se pudo obtener pagador de prueba MP', err);
+        throw new HttpsError(
+          'failed-precondition',
+          'En modo prueba necesitás un usuario de prueba de Mercado Pago. Creá uno en Developers → Tu aplicación → Usuarios de prueba y usá ese email, o reintentá para que la app cree uno automático.'
+        );
+      }
     }
 
     const externalReference = `${brandId}|${planId}`;
@@ -817,7 +845,7 @@ export const startBrandSubscriptionCheckout = onCall(
         const existing = await getPreapproval(token, existingId);
         if (existing.status === 'pending' && (existing.init_point || existing.sandbox_init_point)) {
           const init =
-            isSandboxToken(token) && existing.sandbox_init_point
+            sandbox && existing.sandbox_init_point
               ? existing.sandbox_init_point
               : existing.init_point || existing.sandbox_init_point;
           return {
@@ -827,8 +855,11 @@ export const startBrandSubscriptionCheckout = onCall(
             planId,
             preapprovalId: existing.id,
             initPoint: init,
-            sandbox: isSandboxToken(token),
+            sandbox,
             reused: true,
+            sandboxPayerEmail: sandbox ? payerEmail : undefined,
+            sandboxPayerPassword: sandbox ? sandboxPayerPassword : undefined,
+            sandboxPayerNote,
           };
         }
       } catch (err) {
@@ -858,7 +889,7 @@ export const startBrandSubscriptionCheckout = onCall(
     });
 
     const initPoint =
-      isSandboxToken(token) && preapproval.sandbox_init_point
+      sandbox && preapproval.sandbox_init_point
         ? preapproval.sandbox_init_point
         : preapproval.init_point || preapproval.sandbox_init_point;
 
@@ -876,11 +907,40 @@ export const startBrandSubscriptionCheckout = onCall(
       planId,
       preapprovalId: preapproval.id,
       initPoint,
-      sandbox: isSandboxToken(token),
+      sandbox,
       reused: false,
+      sandboxPayerEmail: sandbox ? payerEmail : undefined,
+      sandboxPayerPassword: sandbox ? sandboxPayerPassword : undefined,
+      sandboxPayerNote,
     };
   }
 );
+
+/** Pagador de prueba reutilizable (token TEST- + Gmail real no sirven juntos). */
+async function ensureSandboxPayer(
+  accessToken: string
+): Promise<{ email: string; password?: string }> {
+  const ref = getFirestore().doc('platformConfig/mercadopago');
+  const snap = await ref.get();
+  const data = snap.data() || {};
+  const stored = String(data.sandboxPayerEmail || '').trim();
+  const storedPass = data.sandboxPayerPassword ? String(data.sandboxPayerPassword) : undefined;
+  if (stored && isMpTestPayerEmail(stored)) {
+    return { email: stored, password: storedPass };
+  }
+
+  const created = await createMpTestUser(accessToken);
+  await ref.set(
+    {
+      sandboxPayerEmail: created.email,
+      sandboxPayerPassword: created.password || null,
+      sandboxPayerId: created.id || null,
+      updatedAt: FieldValue.serverTimestamp(),
+    },
+    { merge: true }
+  );
+  return { email: created.email, password: created.password };
+}
 
 /** Cancela renovación en MP; el acceso sigue hasta currentPeriodEnd. */
 export const cancelBrandSubscription = onCall(

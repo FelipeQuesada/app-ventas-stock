@@ -53,6 +53,9 @@ export async function startSubscriptionCheckout(input: {
   preapprovalId: string;
   initPoint: string;
   sandbox: boolean;
+  sandboxPayerEmail?: string;
+  sandboxPayerPassword?: string;
+  sandboxPayerNote?: string;
 }> {
   const fn = httpsCallable(billingFunctions(), 'startBrandSubscriptionCheckout');
   const res = await fn(input);
@@ -64,7 +67,29 @@ export async function startSubscriptionCheckout(input: {
     preapprovalId: string;
     initPoint: string;
     sandbox: boolean;
+    sandboxPayerEmail?: string;
+    sandboxPayerPassword?: string;
+    sandboxPayerNote?: string;
   };
+}
+
+/** Texto visible en pantalla (no usar alert: el navegador lo bloquea tras awaits). */
+export function formatSandboxCheckoutMessage(result: {
+  sandbox?: boolean;
+  sandboxPayerEmail?: string;
+  sandboxPayerPassword?: string;
+  sandboxPayerNote?: string;
+}): string | null {
+  if (!result.sandbox) return null;
+  const lines = [
+    'Modo prueba de Mercado Pago.',
+    result.sandboxPayerNote ||
+      'En el checkout tenés que iniciar sesión con el usuario de prueba, no con tu Gmail.',
+    result.sandboxPayerEmail ? `Email: ${result.sandboxPayerEmail}` : '',
+    result.sandboxPayerPassword ? `Clave: ${result.sandboxPayerPassword}` : '',
+    'Después usá una tarjeta de prueba de Mercado Pago.',
+  ].filter(Boolean);
+  return lines.join('\n');
 }
 
 export async function cancelSubscription(brandId: string): Promise<void> {

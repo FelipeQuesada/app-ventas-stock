@@ -15,6 +15,7 @@ import {
   cancelSubscription,
   deleteMyAccount,
   fetchPublicPlansConfig,
+  formatSandboxCheckoutMessage,
   getCallableErrorMessage,
   listBrandSubscriptionPayments,
   startSubscriptionCheckout,
@@ -31,6 +32,7 @@ export function BillingPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [mpInitPoint, setMpInitPoint] = useState<string | null>(null);
 
   const entitlement = useMemo(
     () => (brand ? evaluateBrandEntitlement(brand) : null),
@@ -66,18 +68,21 @@ export function BillingPage() {
     setBusy(planId);
     setError('');
     setMessage('');
+    setMpInitPoint(null);
     try {
       const result = await startSubscriptionCheckout({
         brandId: brand.id,
         planId,
         payerEmail: user?.email || brand.email || undefined,
       });
-      setMessage(
-        result.sandbox
-          ? 'Modo prueba de Mercado Pago: te redirigimos al checkout sandbox.'
-          : 'Te redirigimos a Mercado Pago para completar la suscripción.'
-      );
-      window.location.href = result.initPoint;
+      const sandboxMsg = formatSandboxCheckoutMessage(result);
+      if (sandboxMsg) {
+        setMessage(sandboxMsg);
+        setMpInitPoint(result.initPoint);
+      } else {
+        setMessage('Te redirigimos a Mercado Pago para completar la suscripción.');
+        window.location.href = result.initPoint;
+      }
     } catch (err) {
       setError(getCallableErrorMessage(err, 'No se pudo iniciar el pago'));
     } finally {
@@ -142,8 +147,21 @@ export function BillingPage() {
         </div>
       ) : null}
       {message ? (
-        <div className="card" style={{ marginBottom: 12 }}>
+        <div className="card" style={{ marginBottom: 12, whiteSpace: 'pre-wrap' }}>
           {message}
+          {mpInitPoint ? (
+            <p style={{ marginTop: 12 }}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  window.location.href = mpInitPoint;
+                }}
+              >
+                Ir a Mercado Pago
+              </button>
+            </p>
+          ) : null}
         </div>
       ) : null}
 

@@ -11,6 +11,7 @@ import { useAuth } from '../context/AuthContext';
 import { getAuthErrorMessage, registerBrandOwner } from '../services/auth';
 import {
   fetchPublicPlansConfig,
+  formatSandboxCheckoutMessage,
   getCallableErrorMessage,
   startSubscriptionCheckout,
 } from '../services/billing';
@@ -41,6 +42,8 @@ export function CheckoutPage() {
 
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [sandboxMsg, setSandboxMsg] = useState('');
+  const [mpInitPoint, setMpInitPoint] = useState<string | null>(null);
 
   useEffect(() => {
     void fetchPublicPlansConfig()
@@ -130,7 +133,13 @@ export function CheckoutPage() {
           planId,
           payerEmail: email.trim().toLowerCase(),
         });
-        window.location.href = result.initPoint;
+        const hint = formatSandboxCheckoutMessage(result);
+        if (hint) {
+          setSandboxMsg(hint);
+          setMpInitPoint(result.initPoint);
+        } else {
+          window.location.href = result.initPoint;
+        }
       } catch (payErr) {
         setError(
           `${getCallableErrorMessage(payErr, 'No se pudo abrir Mercado Pago')}. Tu cuenta quedó creada: completá el pago desde Plan y suscripción.`
@@ -434,15 +443,35 @@ export function CheckoutPage() {
                 </p>
 
                 {error ? <p className="error-text">{error}</p> : null}
+                {sandboxMsg ? (
+                  <div className="checkout-summary" style={{ whiteSpace: 'pre-wrap', marginBottom: 14 }}>
+                    {sandboxMsg}
+                  </div>
+                ) : null}
 
-                <button
-                  className="btn btn-primary"
-                  type="submit"
-                  disabled={submitting}
-                  style={{ width: '100%' }}
-                >
-                  {submitting ? 'Creando cuenta y abriendo Mercado Pago…' : 'Pagar con Mercado Pago'}
-                </button>
+                {mpInitPoint ? (
+                  <button
+                    className="btn btn-primary"
+                    type="button"
+                    style={{ width: '100%' }}
+                    onClick={() => {
+                      window.location.href = mpInitPoint;
+                    }}
+                  >
+                    Ir a Mercado Pago
+                  </button>
+                ) : (
+                  <button
+                    className="btn btn-primary"
+                    type="submit"
+                    disabled={submitting}
+                    style={{ width: '100%' }}
+                  >
+                    {submitting
+                      ? 'Creando cuenta y abriendo Mercado Pago…'
+                      : 'Pagar con Mercado Pago'}
+                  </button>
+                )}
               </motion.form>
             )}
           </AnimatePresence>
