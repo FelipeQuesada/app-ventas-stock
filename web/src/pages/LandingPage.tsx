@@ -480,9 +480,6 @@ export function LandingPage() {
         <canvas ref={canvasRef} className="lp-hero-canvas" aria-hidden="true" />
         <div className="lp-container lp-hero-grid">
           <div>
-            <span className="lp-badge">
-              <i /> Nuevo: notificaciones por Telegram en tiempo real
-            </span>
             <h1>
               Vendé, controlá tu stock y <span className="grad">cerrá tu caja</span> sin planillas
             </h1>

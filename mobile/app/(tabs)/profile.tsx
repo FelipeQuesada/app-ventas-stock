@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { resetNativeTour } from '@/components/FirstVisitTour';
 import {
   View,
   Text,
@@ -14,7 +15,6 @@ import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { signOutUser, changeUserPassword } from '@/services/auth';
-import { isBrandAdminRole } from '@/types';
 import { showAlert, showConfirm } from '@/utils/alert';
 import { colors, spacing, typography, radius } from '@/constants/theme';
 
@@ -23,6 +23,7 @@ export default function ProfileScreen() {
   const { brand, isBrandAdmin, limits } = useBrand();
   const router = useRouter();
   const [showPasswordForm, setShowPasswordForm] = useState(false);
+  const [historialOpen, setHistorialOpen] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -113,14 +114,31 @@ export default function ProfileScreen() {
         />
         <MenuItem icon="warehouse" label="Control de stock" onPress={() => router.push('/stock')} />
         <MenuItem icon="people" label="Clientes" onPress={() => router.push('/customers')} />
-        <MenuItem icon="receipt-long" label="Historial ventas" onPress={() => router.push('/sales-list')} />
         {limits.presupuestos ? (
+          <MenuItem icon="request-quote" label="Presupuesto" onPress={() => router.push('/presupuesto')} />
+        ) : null}
+        <MenuItem
+          icon="history"
+          label="Historial"
+          onPress={() => setHistorialOpen((v) => !v)}
+        />
+        {historialOpen ? (
           <>
-            <MenuItem icon="request-quote" label="Presupuesto" onPress={() => router.push('/presupuesto')} />
-            <MenuItem icon="list-alt" label="Historial presupuestos" onPress={() => router.push('/presupuesto-list')} />
+            {limits.presupuestos ? (
+              <MenuItem
+                icon="list-alt"
+                label="Presupuestos"
+                onPress={() => router.push('/presupuesto-list')}
+              />
+            ) : null}
+            <MenuItem icon="receipt-long" label="Ventas" onPress={() => router.push('/sales-list')} />
+            <MenuItem
+              icon="account-balance-wallet"
+              label="Caja"
+              onPress={() => router.push('/caja-list')}
+            />
           </>
         ) : null}
-        <MenuItem icon="account-balance-wallet" label="Historial caja" onPress={() => router.push('/caja-list')} />
         {limits.flex ? (
           <MenuItem icon="local-shipping" label="Flex" onPress={() => router.push('/flex')} />
         ) : null}
@@ -131,21 +149,23 @@ export default function ProfileScreen() {
             onPress={() => router.push('/(tabs)/statistics')}
           />
         ) : null}
-        {isBrandAdmin ? (
-          <>
-            <MenuItem
-              icon="storefront"
-              label="Ajustes de marca"
-              onPress={() => router.push('/brand-settings')}
-            />
-            <MenuItem
-              icon="admin-panel-settings"
-              label="Usuarios y auditoría"
-              onPress={() => router.push('/users')}
-            />
-          </>
-        ) : null}
       </Card>
+
+      {isBrandAdmin ? (
+        <Card style={styles.section}>
+          <Text style={styles.sectionTitle}>Panel admin</Text>
+          <MenuItem
+            icon="storefront"
+            label="Mi marca"
+            onPress={() => router.push('/brand-settings')}
+          />
+          <MenuItem
+            icon="admin-panel-settings"
+            label="Usuarios y auditoría"
+            onPress={() => router.push('/users')}
+          />
+        </Card>
+      ) : null}
 
       {showPasswordForm && (
         <Card style={styles.section}>
@@ -165,6 +185,17 @@ export default function ProfileScreen() {
           <Button title="Guardar contraseña" onPress={handleChangePassword} loading={loading} />
         </Card>
       )}
+
+      {user && profile?.role !== 'super_admin' ? (
+        <Button
+          title="Ver tutorial de nuevo"
+          variant="outline"
+          onPress={() => {
+            void resetNativeTour(user.uid);
+          }}
+          style={{ width: '100%', marginBottom: spacing.md }}
+        />
+      ) : null}
 
       <Button
         title="Cerrar sesión"

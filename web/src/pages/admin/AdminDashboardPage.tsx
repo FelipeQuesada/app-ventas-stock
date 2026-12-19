@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Shield, Users, ArrowRight, FileText } from 'lucide-react';
+import { Shield, Users, ArrowRight, FileText, Settings } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
 export function AdminDashboardPage() {
@@ -34,6 +34,14 @@ export function AdminDashboardPage() {
           <div>
             <strong>Usuarios</strong>
             <span>Crear, editar y activar empleados</span>
+          </div>
+          <ArrowRight size={18} />
+        </Link>
+        <Link to="/admin/brand" className="admin-card-link card">
+          <Settings size={22} />
+          <div>
+            <strong>Mi marca</strong>
+            <span>Logo, datos, Telegram y plan</span>
           </div>
           <ArrowRight size={18} />
         </Link>

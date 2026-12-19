@@ -79,6 +79,7 @@ export function FloatingTabBar({ state, descriptors, navigation }: FloatingTabBa
   const { limits, isBrandAdmin } = useBrand();
   const [trackWidth, setTrackWidth] = useState(0);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [historialOpen, setHistorialOpen] = useState(false);
 
   const primaryRoutes = useMemo(
     () =>
@@ -128,12 +129,6 @@ export function FloatingTabBar({ state, descriptors, navigation }: FloatingTabBa
         onPress: () => navigation.navigate('profile'),
       },
       {
-        key: 'sales-list',
-        label: 'Historial ventas',
-        icon: 'receipt-long',
-        onPress: () => router.push('/sales-list'),
-      },
-      {
         key: 'customers',
         label: 'Clientes',
         icon: 'people',
@@ -145,29 +140,15 @@ export function FloatingTabBar({ state, descriptors, navigation }: FloatingTabBa
         icon: 'warehouse',
         onPress: () => router.push('/stock'),
       },
-      {
-        key: 'caja-list',
-        label: 'Historial caja',
-        icon: 'history',
-        onPress: () => router.push('/caja-list'),
-      },
     ];
 
     if (limits.presupuestos) {
-      items.push(
-        {
-          key: 'presupuesto',
-          label: 'Presupuesto',
-          icon: 'description',
-          onPress: () => router.push('/presupuesto'),
-        },
-        {
-          key: 'presupuesto-list',
-          label: 'Hist. presupuestos',
-          icon: 'folder-open',
-          onPress: () => router.push('/presupuesto-list'),
-        }
-      );
+      items.push({
+        key: 'presupuesto',
+        label: 'Presupuesto',
+        icon: 'description',
+        onPress: () => router.push('/presupuesto'),
+      });
     }
 
     if (limits.flex) {
@@ -317,6 +298,63 @@ export function FloatingTabBar({ state, descriptors, navigation }: FloatingTabBa
                 <Text style={styles.moreLabel}>{item.label}</Text>
               </Pressable>
             ))}
+            <Pressable
+              style={styles.moreRow}
+              onPress={() => setHistorialOpen((v) => !v)}
+            >
+              <MaterialIcons name="history" size={22} color={colors.primary} />
+              <Text style={styles.moreLabel}>Historial</Text>
+              <MaterialIcons
+                name={historialOpen ? 'expand-less' : 'expand-more'}
+                size={22}
+                color={colors.textMuted}
+              />
+            </Pressable>
+            {historialOpen ? (
+              <View style={styles.moreChildren}>
+                {limits.presupuestos ? (
+                  <Pressable
+                    style={styles.moreChildRow}
+                    onPress={() =>
+                      openMoreItem({
+                        key: 'presupuesto-list',
+                        label: 'Presupuestos',
+                        icon: 'folder-open',
+                        onPress: () => router.push('/presupuesto-list'),
+                      })
+                    }
+                  >
+                    <Text style={styles.moreChildLabel}>Presupuestos</Text>
+                  </Pressable>
+                ) : null}
+                <Pressable
+                  style={styles.moreChildRow}
+                  onPress={() =>
+                    openMoreItem({
+                      key: 'sales-list',
+                      label: 'Ventas',
+                      icon: 'receipt-long',
+                      onPress: () => router.push('/sales-list'),
+                    })
+                  }
+                >
+                  <Text style={styles.moreChildLabel}>Ventas</Text>
+                </Pressable>
+                <Pressable
+                  style={styles.moreChildRow}
+                  onPress={() =>
+                    openMoreItem({
+                      key: 'caja-list',
+                      label: 'Caja',
+                      icon: 'history',
+                      onPress: () => router.push('/caja-list'),
+                    })
+                  }
+                >
+                  <Text style={styles.moreChildLabel}>Caja</Text>
+                </Pressable>
+              </View>
+            ) : null}
           </Pressable>
         </Pressable>
       </Modal>
@@ -410,6 +448,21 @@ const styles = StyleSheet.create({
   moreLabel: {
     fontFamily: 'Inter_500Medium',
     fontSize: 15,
+    color: colors.text,
+    flex: 1,
+  },
+  moreChildren: {
+    paddingLeft: 34,
+    paddingBottom: 8,
+  },
+  moreChildRow: {
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(15, 23, 42, 0.08)',
+  },
+  moreChildLabel: {
+    fontFamily: 'Inter_500Medium',
+    fontSize: 14,
     color: colors.text,
   },
 });

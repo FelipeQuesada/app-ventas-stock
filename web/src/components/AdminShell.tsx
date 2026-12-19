@@ -8,6 +8,7 @@ import {
   FileText,
   CreditCard,
   Store,
+  Settings,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useBrand } from '../context/BrandContext';
@@ -19,6 +20,7 @@ const ADMIN_NAV = [
   { to: '/admin/payments', label: 'Formas de pago', icon: CreditCard },
   { to: '/admin/branches', label: 'Sucursales', icon: Store },
   { to: '/admin/users', label: 'Usuarios', icon: Users },
+  { to: '/admin/brand', label: 'Mi marca', icon: Settings },
 ];
 
 export function AdminShell({ children }: { children: React.ReactNode }) {

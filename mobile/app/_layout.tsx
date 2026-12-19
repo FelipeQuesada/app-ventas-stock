@@ -8,6 +8,7 @@ import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { BrandProvider } from '@/context/BrandContext';
 import { CartProvider } from '@/context/CartContext';
 import { HeaderTitle } from '@/components/HeaderTitle';
+import { FirstVisitTour } from '@/components/FirstVisitTour';
 import { colors } from '@/constants/theme';
 
 export { ErrorBoundary } from 'expo-router';
@@ -208,6 +209,7 @@ export default function RootLayout() {
                 }}
               />
             </Stack>
+            <FirstVisitTour />
           </AuthGate>
         </CartProvider>
       </BrandProvider>

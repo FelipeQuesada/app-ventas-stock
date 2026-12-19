@@ -496,8 +496,13 @@ export function AuthGate() {
           }}
         >
           <span>
-            Confirmá tu correo <strong>{user.email}</strong> para mayor seguridad. Podés hacerlo
-            desde <Link to="/brand">Mi marca</Link>.
+            Confirmá tu correo <strong>{user.email}</strong> para mayor seguridad.
+            {isBrandAdminRole(profile.role) || isSuperAdminRole(profile.role) ? (
+              <>
+                {' '}
+                Podés hacerlo desde <Link to="/admin/brand">Mi marca</Link>.
+              </>
+            ) : null}
           </span>
           <button
             type="button"

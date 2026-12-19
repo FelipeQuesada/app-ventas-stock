@@ -11,16 +11,17 @@ import {
   Wallet,
   BarChart3,
   Shield,
-  Settings,
   User,
   Menu,
   X,
   MoreHorizontal,
   FileText,
   Truck,
+  ChevronDown,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useBrand } from '../context/BrandContext';
+import { FirstVisitTour } from './FirstVisitTour';
 
 const BOTTOM_NAV = [
   { to: '/app', label: 'Inicio', icon: LayoutDashboard, end: true },
@@ -35,16 +36,18 @@ const DRAWER_NAV = [
   { to: '/stock', label: 'Stock', icon: Warehouse },
   { to: '/sales', label: 'Nueva venta', icon: ShoppingCart },
   { to: '/presupuesto', label: 'Presupuesto', icon: FileText },
-  { to: '/presupuesto/list', label: 'Historial presupuestos', icon: ListOrdered },
-  { to: '/sales-list', label: 'Historial ventas', icon: ListOrdered },
   { to: '/customers', label: 'Clientes', icon: Users },
   { to: '/caja', label: 'Caja', icon: Wallet, end: true },
-  { to: '/caja/list', label: 'Historial caja', icon: ListOrdered },
   { to: '/flex', label: 'Flex', icon: Truck },
   { to: '/statistics', label: 'Estadísticas', icon: BarChart3, adminOnly: true },
   { to: '/admin', label: 'Panel admin', icon: Shield, adminOnly: true },
-  { to: '/brand', label: 'Mi marca', icon: Settings, adminOnly: true },
   { to: '/profile', label: 'Perfil', icon: User },
+];
+
+const HISTORIAL_NAV = [
+  { to: '/presupuesto/list', label: 'Presupuestos', icon: FileText, needsPresupuestos: true },
+  { to: '/sales-list', label: 'Ventas', icon: ShoppingCart },
+  { to: '/caja/list', label: 'Caja', icon: Wallet },
 ];
 
 const TITLES: Record<string, string> = {
@@ -82,25 +85,36 @@ function roleLabel(role: string | undefined): string {
   return 'Empleado';
 }
 
+function isHistorialPath(pathname: string): boolean {
+  return (
+    pathname === '/presupuesto/list' ||
+    pathname === '/sales-list' ||
+    pathname === '/caja/list' ||
+    pathname.startsWith('/caja/edit/')
+  );
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { profile } = useAuth();
   const { brand, isBrandAdmin, isSuperAdmin, limits, exitBrand } = useBrand();
   const location = useLocation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const historialActive = isHistorialPath(location.pathname);
+  const [historialOpen, setHistorialOpen] = useState(historialActive);
 
   const drawerItems = DRAWER_NAV.filter((item) => {
     if (item.to === '/flex' && !limits.flex) return false;
     if (item.to === '/statistics' && !limits.statistics) return false;
-    if (
-      (item.to === '/presupuesto' || item.to === '/presupuesto/list') &&
-      !limits.presupuestos
-    ) {
-      return false;
-    }
+    if (item.to === '/presupuesto' && !limits.presupuestos) return false;
     if (item.adminOnly && !isBrandAdmin) return false;
     return true;
   });
+
+  const historialItems = HISTORIAL_NAV.filter(
+    (item) => !item.needsPresupuestos || limits.presupuestos
+  );
+
   const moreActive = !BOTTOM_NAV.some((item) => {
     if (item.end) return location.pathname === item.to;
     return (
@@ -120,6 +134,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     });
     return idx >= 0 ? idx : 0;
   }, [location.pathname, open, moreActive]);
+
+  const navBeforeHistorial = drawerItems.filter((item) =>
+    ['/app', '/products', '/stock', '/sales', '/presupuesto'].includes(item.to)
+  );
+  const navAfterHistorial = drawerItems.filter(
+    (item) => !['/app', '/products', '/stock', '/sales', '/presupuesto'].includes(item.to)
+  );
 
   return (
     <div className="app-shell">
@@ -161,7 +182,55 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <nav className="sidebar-nav">
-          {drawerItems.map((item) => {
+          {navBeforeHistorial.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={`${item.to}-${item.label}`}
+                to={item.to}
+                end={item.end}
+                className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+                onClick={() => setOpen(false)}
+              >
+                <Icon size={18} />
+                {item.label}
+              </NavLink>
+            );
+          })}
+
+          <button
+            type="button"
+            className={`nav-link nav-group-toggle ${historialActive ? 'active' : ''}`}
+            aria-expanded={historialOpen || historialActive}
+            onClick={() => setHistorialOpen((v) => !v)}
+          >
+            <ListOrdered size={18} />
+            Historial
+            <ChevronDown
+              size={16}
+              className={`nav-group-chevron ${historialOpen || historialActive ? 'is-open' : ''}`}
+            />
+          </button>
+          {historialOpen || historialActive ? (
+            <div className="nav-group-children">
+              {historialItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    className={({ isActive }) => `nav-link nav-sublink ${isActive ? 'active' : ''}`}
+                    onClick={() => setOpen(false)}
+                  >
+                    <Icon size={16} />
+                    {item.label}
+                  </NavLink>
+                );
+              })}
+            </div>
+          ) : null}
+
+          {navAfterHistorial.map((item) => {
             const Icon = item.icon;
             return (
               <NavLink
@@ -258,6 +327,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </nav>
       </div>
+      <FirstVisitTour />
     </div>
   );
 }

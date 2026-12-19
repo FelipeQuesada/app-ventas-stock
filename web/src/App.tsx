@@ -71,6 +71,7 @@ export default function App() {
                 <Route path="/admin/payments" element={<AdminPaymentsPage />} />
                 <Route path="/admin/branches" element={<AdminBranchesPage />} />
                 <Route path="/admin/users" element={<AdminUsersPage />} />
+                <Route path="/admin/brand" element={<BrandSettingsPage />} />
               </Route>
 
               <Route element={<AuthGate />}>
@@ -93,7 +94,7 @@ export default function App() {
                 <Route path="/statistics" element={<StatisticsPage />} />
                 <Route path="/tiendanube" element={<Navigate to="/app" replace />} />
                 <Route path="/profile" element={<ProfilePage />} />
-                <Route path="/brand" element={<BrandSettingsPage />} />
+                <Route path="/brand" element={<Navigate to="/admin/brand" replace />} />
                 <Route path="/app/settings/billing" element={<BillingPage />} />
                 <Route path="/billing" element={<BillingPage />} />
                 <Route path="/users" element={<Navigate to="/admin/users" replace />} />

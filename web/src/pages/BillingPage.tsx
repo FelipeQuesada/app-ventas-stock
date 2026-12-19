@@ -202,7 +202,7 @@ export function BillingPage() {
             Precios y activación se confirman en el servidor con Mercado Pago.
           </p>
         </div>
-        <Link to="/brand" className="btn btn-ghost btn-sm">
+        <Link to="/admin/brand" className="btn btn-ghost btn-sm">
           Volver a marca
         </Link>
       </div>

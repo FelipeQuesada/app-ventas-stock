@@ -9,23 +9,20 @@ import {
   BarChart3,
   Shield,
   Building2,
-  Settings,
 } from 'lucide-react';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { isBrandAdminRole, isSuperAdminRole } from '@advance-coat/shared';
 import { useAuth } from '../context/AuthContext';
 import { useBrand } from '../context/BrandContext';
-import { signOutUser, updateUser } from '../services/auth';
+import { signOutUser } from '../services/auth';
 import { deleteMyAccount, getCallableErrorMessage } from '../services/billing';
-import { storage } from '../lib/firebase';
+import { resetTourSeen } from '../lib/tour';
 
 export function ProfilePage() {
-  const { profile, user, refreshProfile } = useAuth();
+  const { profile, user } = useAuth();
   const { brand, exitBrand } = useBrand();
   const isAdmin = isBrandAdminRole(profile?.role) || isSuperAdminRole(profile?.role);
-  const [uploading, setUploading] = useState(false);
-  const [photoError, setPhotoError] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   async function handleLogout() {
     if (!window.confirm('¿Cerrar sesión?')) return;
@@ -45,35 +42,15 @@ export function ProfilePage() {
     );
     if (typed !== 'ELIMINAR') return;
     setDeleting(true);
-    setPhotoError('');
+    setDeleteError('');
     try {
       await deleteMyAccount();
       exitBrand();
       await signOutUser();
       window.location.href = '/';
     } catch (err) {
-      setPhotoError(getCallableErrorMessage(err, 'No se pudo eliminar la cuenta'));
+      setDeleteError(getCallableErrorMessage(err, 'No se pudo eliminar la cuenta'));
       setDeleting(false);
-    }
-  }
-
-  async function handlePhoto(file: File | null) {
-    if (!file || !user || !profile) return;
-    setUploading(true);
-    setPhotoError('');
-    try {
-      const brandPath = brand?.id ?? 'users';
-      const path = `brands/${brandPath}/users/${user.uid}-${Date.now()}.jpg`;
-      const storageRef = ref(storage, path);
-      const contentType = file.type?.startsWith('image/') ? file.type : 'image/jpeg';
-      await uploadBytes(storageRef, file, { contentType });
-      const url = await getDownloadURL(storageRef);
-      await updateUser(user.uid, { photoUrl: url }, { userId: user.uid, userName: profile.name });
-      await refreshProfile();
-    } catch (err) {
-      setPhotoError((err as Error).message);
-    } finally {
-      setUploading(false);
     }
   }
 
@@ -89,23 +66,12 @@ export function ProfilePage() {
   return (
     <div style={{ maxWidth: 560 }}>
       <div className="card" style={{ marginBottom: 20 }}>
-        <div className="row" style={{ gap: 12, alignItems: 'center' }}>
-          {profile?.photoUrl ? (
-            <img
-              src={profile.photoUrl}
-              alt=""
-              style={{ width: 48, height: 48, borderRadius: '50%', objectFit: 'cover' }}
-            />
-          ) : null}
-          <div>
-            <h3 className="card-title" style={{ margin: 0 }}>
-              {profile?.name ?? 'Usuario'}
-            </h3>
-            <p className="muted" style={{ margin: 0 }}>
-              {user?.email}
-            </p>
-          </div>
-        </div>
+        <h3 className="card-title" style={{ margin: 0 }}>
+          {profile?.name ?? 'Usuario'}
+        </h3>
+        <p className="muted" style={{ margin: 0 }}>
+          {user?.email}
+        </p>
         <span className="badge badge-muted" style={{ marginTop: 8 }}>
           {roleLabel}
         </span>
@@ -114,18 +80,7 @@ export function ProfilePage() {
             Marca: <strong>{brand.name}</strong>
           </p>
         )}
-        <div className="field" style={{ marginTop: 16 }}>
-          <label htmlFor="profilePhoto">Tu foto de perfil</label>
-          <input
-            id="profilePhoto"
-            type="file"
-            accept="image/*"
-            disabled={uploading}
-            onChange={(e) => void handlePhoto(e.target.files?.[0] ?? null)}
-          />
-          {uploading ? <p className="muted">Subiendo…</p> : null}
-          {photoError ? <p className="error-text">{photoError}</p> : null}
-        </div>
+        {deleteError ? <p className="error-text">{deleteError}</p> : null}
       </div>
 
       {isSuperAdminRole(profile?.role) && (
@@ -141,26 +96,15 @@ export function ProfilePage() {
       )}
 
       {isAdmin && (
-        <>
-          <Link to="/admin" className="card" style={{ display: 'block', marginBottom: 20 }}>
-            <div className="row" style={{ gap: 12 }}>
-              <Shield size={18} color="var(--accent)" />
-              <div>
-                <strong>Panel de administración</strong>
-                <div className="muted">Usuarios y facturas de tu marca</div>
-              </div>
+        <Link to="/admin" className="card" style={{ display: 'block', marginBottom: 20 }}>
+          <div className="row" style={{ gap: 12 }}>
+            <Shield size={18} color="var(--accent)" />
+            <div>
+              <strong>Panel de administración</strong>
+              <div className="muted">Usuarios, facturas y Mi marca</div>
             </div>
-          </Link>
-          <Link to="/brand" className="card" style={{ display: 'block', marginBottom: 20 }}>
-            <div className="row" style={{ gap: 12 }}>
-              <Settings size={18} color="var(--accent)" />
-              <div>
-                <strong>Configurar marca</strong>
-                <div className="muted">Logo, nombre y teléfono del negocio</div>
-              </div>
-            </div>
-          </Link>
-        </>
+          </div>
+        </Link>
       )}
 
       <div className="card" style={{ marginBottom: 20 }}>
@@ -185,6 +129,17 @@ export function ProfilePage() {
           )}
         </div>
       </div>
+
+      {user && !isSuperAdminRole(profile?.role) ? (
+        <button
+          type="button"
+          className="btn btn-secondary"
+          style={{ width: '100%', marginBottom: 10 }}
+          onClick={() => resetTourSeen(user.uid)}
+        >
+          Ver tutorial de nuevo
+        </button>
+      ) : null}
 
       <div className="stack" style={{ gap: 10 }}>
         <button type="button" className="btn btn-danger" onClick={() => void handleLogout()}>

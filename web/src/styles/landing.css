@@ -38,7 +38,8 @@
 .lp-container {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 0 24px;
+  padding-left: max(24px, env(safe-area-inset-left, 0px));
+  padding-right: max(24px, env(safe-area-inset-right, 0px));
 }
 
 .lp-nav {
@@ -2097,7 +2098,10 @@
 }
 
 .lp-legal-main {
-  padding: calc(120px + env(safe-area-inset-top, 0px)) 0 64px;
+  padding-top: calc(120px + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  padding-left: max(24px, env(safe-area-inset-left, 0px));
+  padding-right: max(24px, env(safe-area-inset-right, 0px));
   max-width: 760px;
 }
 
@@ -2357,6 +2361,22 @@
 }
 
 @media (max-width: 520px) {
+  .lp-container,
+  .lp-legal-main {
+    padding-left: max(22px, env(safe-area-inset-left, 0px));
+    padding-right: max(22px, env(safe-area-inset-right, 0px));
+  }
+
+  .lp-legal-main {
+    padding-top: calc(96px + env(safe-area-inset-top, 0px));
+    padding-bottom: calc(48px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .lp-legal-main h1 {
+    font-size: 1.7rem;
+    line-height: 1.2;
+  }
+
   .lp-nav-inner {
     height: 60px;
     gap: 8px;

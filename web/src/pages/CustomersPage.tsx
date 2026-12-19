@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Download, FileText, Plus, Trash2 } from 'lucide-react';
+import { Download, FileText, Plus, Trash2, Upload } from 'lucide-react';
 import type { Customer } from '@advance-coat/shared';
 import { formatShortDate } from '@advance-coat/shared';
 import {
@@ -9,12 +9,14 @@ import {
   deleteCustomer,
 } from '../services/customers';
 import { exportCustomersToExcel, exportCustomersToPdf } from '../services/export';
+import { ImportCustomersModal } from '../components/ImportCustomersModal';
 
 export function CustomersPage() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [showForm, setShowForm] = useState(false);
+  const [showImport, setShowImport] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -93,11 +95,24 @@ export function CustomersPage() {
           >
             <FileText size={14} /> PDF
           </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => setShowImport(true)}
+          >
+            <Upload size={16} /> Importar
+          </button>
           <button type="button" className="btn btn-primary" onClick={() => setShowForm((v) => !v)}>
             <Plus size={16} /> Nuevo
           </button>
         </div>
       </div>
+
+      <ImportCustomersModal
+        open={showImport}
+        onClose={() => setShowImport(false)}
+        onImported={() => void load()}
+      />
 
       {showForm && (
         <form className="card" style={{ marginBottom: 16 }} onSubmit={handleCreate}>
