@@ -15,7 +15,7 @@ Alcance: web, móvil (gates), Cloud Functions, Firestore rules, panel superadmin
 - Cancelación de renovación con acceso hasta fin del período abonado.
 - Job diario `reconcileSubscriptionsDaily` (vencimientos → solo lectura; inactividad 3 meses → inactive).
 - UI: landing actualizada, `/billing`, avisos 15/7/1 días, modo consulta, verificación de email.
-- Panel `/platform`: stats (comercios, trial, pagos, MRR estimado), edición de precios, planes, estados y acceso personalizado.
+- Panel `/platform`: stats (comercios, trial, pagos, ingreso estimado), edición de precios, planes, estados y acceso personalizado.
 - Script de migración **sin apply automático**: `scripts/migrate-trial-policy.mjs`.
 
 ## 2. Archivos creados / modificados (principales)

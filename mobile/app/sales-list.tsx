@@ -26,9 +26,8 @@ import {
   buildSalesPdfHtml,
 } from '@/services/export';
 import { Sale, PaymentMethod, Product } from '@/types';
-import { buildResinAccountingCatalogMap } from '@advance-coat/shared';
+import { buildResinAccountingCatalogMap, getSaleCalendarDate, isAdvanceBrand } from '@advance-coat/shared';
 import { formatCurrency, formatDate, getSaleDisplayDate } from '@/utils/format';
-import { getSaleCalendarDate } from '@advance-coat/shared';
 import {
   createDefaultPeriod,
   formatPeriodLabel,
@@ -108,8 +107,11 @@ export default function SalesListScreen() {
   const periodLabel = formatPeriodLabel(period);
 
   const resinOptions = useMemo(
-    () => ({ catalogPrices: buildResinAccountingCatalogMap(products) }),
-    [products]
+    () =>
+      isAdvanceBrand(brand?.id)
+        ? { catalogPrices: buildResinAccountingCatalogMap(products) }
+        : undefined,
+    [products, brand?.id]
   );
 
   const filtered = useMemo(() => {

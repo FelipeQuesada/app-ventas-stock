@@ -54,6 +54,7 @@ import {
   computeResinAccounting,
   buildResinAccountingCatalogMap,
   RESIN_UNIT_LABELS,
+  isAdvanceBrand,
   type ResinUnitKey,
 } from '@advance-coat/shared';
 import { showAlert } from '@/utils/alert';
@@ -86,7 +87,8 @@ function KpiCard({
 
 export default function StatisticsScreen() {
   const { profile } = useAuth();
-  const { limits } = useBrand();
+  const { brand, limits } = useBrand();
+  const isAdvance = isAdvanceBrand(brand?.id);
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -150,10 +152,12 @@ export default function StatisticsScreen() {
   const stockLevels = useMemo(() => getStockLevelStats(products), [products]);
   const resinTotals = useMemo(
     () =>
-      computeResinAccounting(filtered, {
-        catalogPrices: buildResinAccountingCatalogMap(products),
-      }),
-    [filtered, products]
+      isAdvance
+        ? computeResinAccounting(filtered, {
+            catalogPrices: buildResinAccountingCatalogMap(products),
+          })
+        : null,
+    [filtered, products, isAdvance]
   );
 
   const resinUnitKeys: ResinUnitKey[] = [
@@ -175,8 +179,9 @@ export default function StatisticsScreen() {
   const dominantPayment = payments[0];
   const periodLabel = formatPeriodLabel(period);
   const resinOptions = useMemo(
-    () => ({ catalogPrices: buildResinAccountingCatalogMap(products) }),
-    [products]
+    () =>
+      isAdvance ? { catalogPrices: buildResinAccountingCatalogMap(products) } : undefined,
+    [products, isAdvance]
   );
 
   const handleExportExcel = async () => {
@@ -395,38 +400,40 @@ export default function StatisticsScreen() {
           )}
         </ChartCard>
 
-        <Card style={styles.resinCard}>
-          <Text style={styles.sectionTitle}>Contabilización resina</Text>
-          <Text style={styles.sectionSubtitle}>
-            Unidades y plata del período · Grupo resina vs extras (DR, BEL y resto)
-          </Text>
+        {isAdvance && resinTotals ? (
+          <Card style={styles.resinCard}>
+            <Text style={styles.sectionTitle}>Contabilización resina</Text>
+            <Text style={styles.sectionSubtitle}>
+              Unidades y plata del período · Grupo resina vs extras (DR, BEL y resto)
+            </Text>
 
-          <Text style={styles.resinBlockTitle}>Unidades vendidas</Text>
-          <StatsBarChart
-            data={resinUnitKeys.map((key) => ({
-              label: RESIN_UNIT_LABELS[key],
-              value: resinTotals.units[key],
-            }))}
-            color={colors.primary}
-          />
+            <Text style={styles.resinBlockTitle}>Unidades vendidas</Text>
+            <StatsBarChart
+              data={resinUnitKeys.map((key) => ({
+                label: RESIN_UNIT_LABELS[key],
+                value: resinTotals.units[key],
+              }))}
+              color={colors.primary}
+            />
 
-          <View style={styles.resinMoney}>
-            <View style={styles.resinMoneyRow}>
-              <Text style={styles.resinMoneyLabel}>Recibido resina (incl. catalizadores)</Text>
-              <Text style={styles.resinMoneyValue}>{formatCurrency(resinTotals.resinMoney)}</Text>
+            <View style={styles.resinMoney}>
+              <View style={styles.resinMoneyRow}>
+                <Text style={styles.resinMoneyLabel}>Recibido resina (incl. catalizadores)</Text>
+                <Text style={styles.resinMoneyValue}>{formatCurrency(resinTotals.resinMoney)}</Text>
+              </View>
+              <View style={styles.resinMoneyRow}>
+                <Text style={styles.resinMoneyLabel}>Plata de extras (DR, BEL y resto)</Text>
+                <Text style={styles.resinMoneyValue}>{formatCurrency(resinTotals.extrasMoney)}</Text>
+              </View>
+              <View style={[styles.resinMoneyRow, styles.resinMoneyTotal]}>
+                <Text style={styles.resinMoneyTotalLabel}>Total contabilizado</Text>
+                <Text style={styles.resinMoneyTotalValue}>
+                  {formatCurrency(resinTotals.resinMoney + resinTotals.extrasMoney)}
+                </Text>
+              </View>
             </View>
-            <View style={styles.resinMoneyRow}>
-              <Text style={styles.resinMoneyLabel}>Plata de extras (DR, BEL y resto)</Text>
-              <Text style={styles.resinMoneyValue}>{formatCurrency(resinTotals.extrasMoney)}</Text>
-            </View>
-            <View style={[styles.resinMoneyRow, styles.resinMoneyTotal]}>
-              <Text style={styles.resinMoneyTotalLabel}>Total contabilizado</Text>
-              <Text style={styles.resinMoneyTotalValue}>
-                {formatCurrency(resinTotals.resinMoney + resinTotals.extrasMoney)}
-              </Text>
-            </View>
-          </View>
-        </Card>
+          </Card>
+        ) : null}
 
         <ChartCard title="Comparativa mensual" subtitle="Últimos 6 meses (todas las ventas)" scrollable>
           <View style={styles.chartStack}>
@@ -449,7 +456,14 @@ export default function StatisticsScreen() {
           </View>
         </ChartCard>
 
-        <ChartCard title="Categorías" subtitle="Ingresos y unidades del período">
+        <ChartCard
+          title="Categorías"
+          subtitle={
+            isAdvance
+              ? 'Ingresos y unidades del período'
+              : 'Ingresos y unidades · categorías de productos de tu marca'
+          }
+        >
           {categories.length === 0 ? (
             <Text style={styles.empty}>Sin categorías.</Text>
           ) : (

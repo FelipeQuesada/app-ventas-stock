@@ -29,6 +29,7 @@ import {
   RESIN_UNIT_LABELS,
   type ResinUnitKey,
   type PeriodSelection,
+  isAdvanceBrand,
   isBrandAdminRole,
   isSuperAdminRole,
 } from '@advance-coat/shared';
@@ -47,6 +48,7 @@ import {
   getTotalUnitsSold,
   getSellerRevenueStats,
   getTotalCustomers,
+  getStockByCategory,
   truncateLabel,
   buildPeriodComparison,
 } from '../services/stats';
@@ -105,6 +107,7 @@ function RankRow({
 export function StatisticsPage() {
   const { profile } = useAuth();
   const { limits, brand, loading: brandLoading } = useBrand();
+  const isAdvance = isAdvanceBrand(brand?.id);
   const [sales, setSales] = useState<Sale[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -166,12 +169,15 @@ export function StatisticsPage() {
   const sellers = useMemo(() => getSellerRevenueStats(filtered), [filtered]);
   const monthly = useMemo(() => getMonthlyComparison(sales, 6), [sales]);
   const stockLevels = useMemo(() => getStockLevelStats(products), [products]);
+  const stockByCategory = useMemo(() => getStockByCategory(products), [products]);
   const resinTotals = useMemo(
     () =>
-      computeResinAccounting(filtered, {
-        catalogPrices: buildResinAccountingCatalogMap(products),
-      }),
-    [filtered, products]
+      isAdvance
+        ? computeResinAccounting(filtered, {
+            catalogPrices: buildResinAccountingCatalogMap(products),
+          })
+        : null,
+    [filtered, products, isAdvance]
   );
 
   const resinUnitKeys: ResinUnitKey[] = [
@@ -371,41 +377,43 @@ export function StatisticsPage() {
         </div>
       </div>
 
-      <div className="card stats-resin-card">
-        <h3 className="card-title">Contabilización resina</h3>
-        <p className="card-subtitle">
-          Unidades y plata del período · Grupo resina vs extras (DR, BEL y resto)
-        </p>
-        <div className="stats-resin-grid">
-          <div>
-            <h4 className="stats-section-title">Unidades vendidas</h4>
-            <div className="stats-resin-units">
-              {resinUnitKeys.map((key) => (
-                <div key={key} className="stats-resin-unit-chip">
-                  <strong>{resinTotals.units[key]}</strong>
-                  <span>{RESIN_UNIT_LABELS[key]}</span>
-                </div>
-              ))}
+      {isAdvance && resinTotals ? (
+        <div className="card stats-resin-card">
+          <h3 className="card-title">Contabilización resina</h3>
+          <p className="card-subtitle">
+            Unidades y plata del período · Grupo resina vs extras (DR, BEL y resto)
+          </p>
+          <div className="stats-resin-grid">
+            <div>
+              <h4 className="stats-section-title">Unidades vendidas</h4>
+              <div className="stats-resin-units">
+                {resinUnitKeys.map((key) => (
+                  <div key={key} className="stats-resin-unit-chip">
+                    <strong>{resinTotals.units[key]}</strong>
+                    <span>{RESIN_UNIT_LABELS[key]}</span>
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
-          <div className="stats-resin-money">
-            <div className="stats-resin-money-row">
-              <span>Recibido resina (incl. catalizadores)</span>
-              <strong>{formatCurrency(resinTotals.resinMoney)}</strong>
-            </div>
-            <div className="stats-resin-money-row">
-              <span>Plata de extras (DR, BEL y resto)</span>
-              <strong>{formatCurrency(resinTotals.extrasMoney)}</strong>
-            </div>
-            <div className="stats-resin-money-row stats-resin-money-total">
-              <span>Total contabilizado</span>
-              <strong>
-                {formatCurrency(resinTotals.resinMoney + resinTotals.extrasMoney)}
-              </strong>
+            <div className="stats-resin-money">
+              <div className="stats-resin-money-row">
+                <span>Recibido resina (incl. catalizadores)</span>
+                <strong>{formatCurrency(resinTotals.resinMoney)}</strong>
+              </div>
+              <div className="stats-resin-money-row">
+                <span>Plata de extras (DR, BEL y resto)</span>
+                <strong>{formatCurrency(resinTotals.extrasMoney)}</strong>
+              </div>
+              <div className="stats-resin-money-row stats-resin-money-total">
+                <span>Total contabilizado</span>
+                <strong>
+                  {formatCurrency(resinTotals.resinMoney + resinTotals.extrasMoney)}
+                </strong>
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      ) : null}
 
       <div className="stats-grid stats-grid-bottom">
         <div className="card">
@@ -437,7 +445,11 @@ export function StatisticsPage() {
 
         <div className="card">
           <h3 className="card-title">Categorías</h3>
-          <p className="card-subtitle">Ingresos del período</p>
+          <p className="card-subtitle">
+            {isAdvance
+              ? 'Ingresos del período'
+              : 'Ingresos del período · categorías de productos de tu marca'}
+          </p>
           {categories.length === 0 ? (
             <p className="muted">Sin categorías.</p>
           ) : (
@@ -464,6 +476,28 @@ export function StatisticsPage() {
               </div>
             ))}
           </div>
+          {!isAdvance && stockByCategory.length > 0 ? (
+            <>
+              <h4 className="stats-section-title" style={{ marginTop: 16 }}>
+                Stock por categoría
+              </h4>
+              <div className="stats-rank-list">
+                {stockByCategory.slice(0, 8).map((item, index) => (
+                  <RankRow
+                    key={item.label}
+                    rank={index + 1}
+                    label={item.label || 'Sin categoría'}
+                    primary={`${item.stock} u.`}
+                    secondary={`${item.products} producto${item.products === 1 ? '' : 's'}`}
+                    percent={
+                      (item.stock / Math.max(1, stockByCategory[0]?.stock ?? 1)) * 100
+                    }
+                    color="#F59E0B"
+                  />
+                ))}
+              </div>
+            </>
+          ) : null}
         </div>
       </div>
 

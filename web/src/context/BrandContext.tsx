@@ -122,8 +122,9 @@ export function BrandProvider({ children }: { children: React.ReactNode }) {
 
     // Super admin: solo opera una marca si entró (override / sessionStorage).
     // Usuarios normales: brandId del perfil o Advance legacy.
+    // El override solo aplica a superadmin (no contaminar otras cuentas).
     const brandId =
-      overrideBrandId ||
+      (superAdmin ? overrideBrandId : null) ||
       profile.brandId ||
       (superAdmin ? null : DEFAULT_BRAND_ID);
 
@@ -144,6 +145,7 @@ export function BrandProvider({ children }: { children: React.ReactNode }) {
       const b = await getBrand(brandId);
       if (b) {
         setBrand(b);
+        setActiveBrandId(b.id);
         setActiveBrandMeta({
           id: b.id,
           name: b.name,
@@ -152,6 +154,10 @@ export function BrandProvider({ children }: { children: React.ReactNode }) {
           logoUrl: b.logoUrl,
           email: b.email,
         });
+        // Mantener la marca visitada por superadmin tras un refresh.
+        if (superAdmin && overrideBrandId === b.id) {
+          writeStoredBrandId(b.id);
+        }
         const defaultBranch = await ensureDefaultBranch(b.id);
         let list = await listBranches(b.id);
         if (list.length === 0) list = [defaultBranch];
@@ -216,12 +222,21 @@ export function BrandProvider({ children }: { children: React.ReactNode }) {
     void load();
   }, [load]);
 
+  // Solo limpiar al cerrar sesión. No tocar el storage mientras auth aún carga
+  // (si no, un refresh borra la marca visitada y el superadmin cae en Advance).
   useEffect(() => {
+    if (authLoading) return;
     if (!profile) {
       setOverrideBrandId(null);
       writeStoredBrandId(null);
+      return;
     }
-  }, [profile?.uid]);
+    // Override es solo para superadmin.
+    if (!isSuperAdminRole(profile.role) && overrideBrandId) {
+      setOverrideBrandId(null);
+      writeStoredBrandId(null);
+    }
+  }, [authLoading, profile, overrideBrandId]);
 
   const enterBrand = useCallback(async (brandId: string) => {
     writeStoredBrandId(brandId);

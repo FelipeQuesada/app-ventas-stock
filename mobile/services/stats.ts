@@ -168,7 +168,8 @@ export function getCategoryStats(sales: Sale[]): CategorySalesData[] {
 
   for (const sale of sales) {
     for (const item of sale.items) {
-      map.set(item.category, (map.get(item.category) ?? 0) + item.quantity);
+      const label = (item.category ?? '').trim() || 'Sin categoría';
+      map.set(label, (map.get(label) ?? 0) + item.quantity);
     }
   }
 
@@ -247,7 +248,8 @@ export function getCategoryRevenueStats(sales: Sale[]): CategorySalesData[] {
 
   for (const sale of sales) {
     for (const item of sale.items) {
-      map.set(item.category, (map.get(item.category) ?? 0) + item.subtotal);
+      const label = (item.category ?? '').trim() || 'Sin categoría';
+      map.set(label, (map.get(label) ?? 0) + item.subtotal);
     }
   }
 
@@ -266,10 +268,11 @@ export function getStockByCategory(products: Product[]): StockCategoryData[] {
   const map = new Map<string, { stock: number; products: number }>();
 
   for (const product of products) {
-    const existing = map.get(product.category) ?? { stock: 0, products: 0 };
+    const label = (product.category ?? '').trim() || 'Sin categoría';
+    const existing = map.get(label) ?? { stock: 0, products: 0 };
     existing.stock += product.stock;
     existing.products += 1;
-    map.set(product.category, existing);
+    map.set(label, existing);
   }
 
   return Array.from(map.entries())

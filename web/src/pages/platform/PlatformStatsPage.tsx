@@ -142,7 +142,7 @@ export function PlatformStatsPage() {
         <Stat label="Marcas" value={String(brands.length)} />
         <Stat label="Pagos activos" value={String(stats.activePaid)} />
         <Stat label="Personalizados" value={String(stats.custom)} />
-        <Stat label="MRR estimado" value={formatCurrency(stats.mrr)} />
+        <Stat label="Ingreso" value={formatCurrency(stats.mrr)} />
         <Stat label="Altas 30 días" value={String(stats.brandsLast30)} />
         <Stat label="Trials por vencer (14d)" value={String(stats.trialsEnding14)} />
       </div>

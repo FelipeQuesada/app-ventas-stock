@@ -280,7 +280,7 @@ export function PlatformBrandsPage() {
           <strong>{stats.custom}</strong>
         </div>
         <div>
-          <div className="muted">MRR estimado</div>
+          <div className="muted">Ingreso</div>
           <strong>{formatCurrency(stats.mrr)}</strong>
         </div>
       </div>

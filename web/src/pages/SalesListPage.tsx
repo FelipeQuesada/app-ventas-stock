@@ -16,6 +16,7 @@ import {
   buildSaleTicketHtml,
   buildWhatsAppUrl,
   buildResinAccountingCatalogMap,
+  isAdvanceBrand,
   type PeriodSelection,
 } from '@advance-coat/shared';
 import { getSales, deleteSale } from '../services/sales';
@@ -54,8 +55,11 @@ export function SalesListPage() {
   }
 
   const resinOptions = useMemo(
-    () => ({ catalogPrices: buildResinAccountingCatalogMap(products) }),
-    [products]
+    () =>
+      isAdvanceBrand(brand?.id)
+        ? { catalogPrices: buildResinAccountingCatalogMap(products) }
+        : undefined,
+    [products, brand?.id]
   );
 
   useEffect(() => {
