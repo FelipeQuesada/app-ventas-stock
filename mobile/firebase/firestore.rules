@@ -251,7 +251,11 @@ service cloud.firestore {
 
     match /platformConfig/{docId} {
       allow get, list: if isAuthenticated();
-      allow write: if isSuperAdmin();
+      allow write: if false;
+    }
+
+    match /platformSecrets/{docId} {
+      allow read, write: if false;
     }
 
     match /branches/{branchId} {

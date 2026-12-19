@@ -1,5 +1,5 @@
 import { NavLink, useNavigate } from 'react-router-dom';
-import { BarChart3, Building2, LogOut, Shield, Users } from 'lucide-react';
+import { BarChart3, Building2, LogOut, Shield, UserCog, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { signOutUser } from '../services/auth';
 import { useBrand } from '../context/BrandContext';
@@ -50,6 +50,13 @@ export function PlatformShell({ children }: { children: React.ReactNode }) {
           >
             <Users size={18} />
             Clientes
+          </NavLink>
+          <NavLink
+            to="/platform/admins"
+            className={({ isActive }) => `admin-nav-link ${isActive ? 'active' : ''}`}
+          >
+            <UserCog size={18} />
+            Super admins
           </NavLink>
         </nav>
 

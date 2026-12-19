@@ -19,6 +19,7 @@ import {
   fetchPublicPlansConfig,
   getCallableErrorMessage,
   updatePlatformPrices,
+  verifyPlatformPricePin,
 } from '../../services/billing';
 
 const ADVANCE_BRAND_ID = 'advance-coat';
@@ -53,6 +54,9 @@ export function PlatformBrandsPage() {
   const [pricePro, setPricePro] = useState(PLAN_CATALOG_PRICES_ARS.pro);
   const [priceEnterprise, setPriceEnterprise] = useState(PLAN_CATALOG_PRICES_ARS.enterprise);
   const [savingPrices, setSavingPrices] = useState(false);
+  const [pricePin, setPricePin] = useState('');
+  const [pricesUnlocked, setPricesUnlocked] = useState(false);
+  const [unlockingPrices, setUnlockingPrices] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [creating, setCreating] = useState(false);
   const [newBrandName, setNewBrandName] = useState('');
@@ -162,11 +166,26 @@ export function PlatformBrandsPage() {
     }
   }
 
+  async function handleUnlockPrices(e: React.FormEvent) {
+    e.preventDefault();
+    setUnlockingPrices(true);
+    setError('');
+    try {
+      await verifyPlatformPricePin(pricePin);
+      setPricesUnlocked(true);
+    } catch (err) {
+      setPricesUnlocked(false);
+      setError(getCallableErrorMessage(err, 'No se pudo abrir el cambio de precios'));
+    } finally {
+      setUnlockingPrices(false);
+    }
+  }
+
   async function handleSavePrices() {
     setSavingPrices(true);
     setError('');
     try {
-      await updatePlatformPrices({ pro: pricePro, enterprise: priceEnterprise });
+      await updatePlatformPrices({ pro: pricePro, enterprise: priceEnterprise, pin: pricePin });
       setInfoMsg(
         `Precios guardados: Pro ${formatCurrency(pricePro)} · Empresa ${formatCurrency(priceEnterprise)}`
       );
@@ -287,39 +306,75 @@ export function PlatformBrandsPage() {
 
       <div className="card" style={{ marginBottom: 16 }}>
         <h3 className="card-title">Precios públicos (ARS / mes)</h3>
-        <p className="muted" style={{ marginTop: 0 }}>
-          El checkout de Mercado Pago usa estos valores del servidor, no los del cliente.
-        </p>
-        <div className="row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'end' }}>
-          <div className="field" style={{ margin: 0 }}>
-            <label htmlFor="pricePro">Pro</label>
-            <input
-              id="pricePro"
-              type="number"
-              min={1}
-              value={pricePro}
-              onChange={(e) => setPricePro(Number(e.target.value))}
-            />
-          </div>
-          <div className="field" style={{ margin: 0 }}>
-            <label htmlFor="priceEnterprise">Empresa</label>
-            <input
-              id="priceEnterprise"
-              type="number"
-              min={1}
-              value={priceEnterprise}
-              onChange={(e) => setPriceEnterprise(Number(e.target.value))}
-            />
-          </div>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={savingPrices}
-            onClick={() => void handleSavePrices()}
-          >
-            {savingPrices ? 'Guardando…' : 'Guardar precios'}
-          </button>
-        </div>
+        {!pricesUnlocked ? (
+          <form onSubmit={(e) => void handleUnlockPrices(e)}>
+            <p className="muted" style={{ marginTop: 0 }}>
+              Para ver y cambiar los precios, ingresá la clave.
+            </p>
+            <div className="row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'end' }}>
+              <div className="field" style={{ margin: 0 }}>
+                <label htmlFor="pricePin">Clave</label>
+                <input
+                  id="pricePin"
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={pricePin}
+                  onChange={(e) => setPricePin(e.target.value)}
+                />
+              </div>
+              <button type="submit" className="btn btn-primary" disabled={unlockingPrices || !pricePin}>
+                {unlockingPrices ? 'Abriendo…' : 'Ver precios'}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <>
+            <p className="muted" style={{ marginTop: 0 }}>
+              El checkout de Mercado Pago usa estos valores del servidor, no los del cliente.
+            </p>
+            <div className="row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'end' }}>
+              <div className="field" style={{ margin: 0 }}>
+                <label htmlFor="pricePro">Pro</label>
+                <input
+                  id="pricePro"
+                  type="number"
+                  min={1}
+                  value={pricePro}
+                  onChange={(e) => setPricePro(Number(e.target.value))}
+                />
+              </div>
+              <div className="field" style={{ margin: 0 }}>
+                <label htmlFor="priceEnterprise">Empresa</label>
+                <input
+                  id="priceEnterprise"
+                  type="number"
+                  min={1}
+                  value={priceEnterprise}
+                  onChange={(e) => setPriceEnterprise(Number(e.target.value))}
+                />
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={savingPrices}
+                onClick={() => void handleSavePrices()}
+              >
+                {savingPrices ? 'Guardando…' : 'Guardar precios'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => {
+                  setPricesUnlocked(false);
+                  setPricePin('');
+                }}
+              >
+                Ocultar
+              </button>
+            </div>
+          </>
+        )}
       </div>
 
       <div className="row" style={{ gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>

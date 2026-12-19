@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
@@ -708,6 +709,65 @@ async function requireSuperAdmin(uid: string, email?: string): Promise<void> {
   }
 }
 
+const ROOT_SUPER_ADMIN_EMAIL = 'felimq09@gmail.com';
+const PRICE_CHANGE_PIN = '3132';
+const PRICE_PIN_MAX_FAILURES = 8;
+const PRICE_PIN_WINDOW_MS = 15 * 60 * 1000;
+
+function pinsMatch(input: unknown): boolean {
+  const given = Buffer.from(String(input ?? '').trim());
+  const expected = Buffer.from(PRICE_CHANGE_PIN);
+  if (given.length !== expected.length) return false;
+  return timingSafeEqual(given, expected);
+}
+
+async function assertPriceChangePin(uid: string, pin: unknown): Promise<void> {
+  const ref = getFirestore().collection('platformSecrets').doc('pricePinGuard');
+  const now = Date.now();
+  const snap = await ref.get();
+  const attempts = (snap.data()?.attempts || {}) as Record<
+    string,
+    { count?: number; windowStart?: number }
+  >;
+  const current = attempts[uid] || {};
+  const windowStart = Number(current.windowStart || 0);
+  const count = Number(current.count || 0);
+  const inWindow = windowStart > 0 && now - windowStart < PRICE_PIN_WINDOW_MS;
+  if (inWindow && count >= PRICE_PIN_MAX_FAILURES) {
+    throw new HttpsError(
+      'resource-exhausted',
+      'Demasiados intentos. Esperá unos minutos y volvé a probar.'
+    );
+  }
+
+  if (pinsMatch(pin)) {
+    if (attempts[uid]) {
+      delete attempts[uid];
+      await ref.set({ attempts, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    }
+    return;
+  }
+
+  attempts[uid] = {
+    count: inWindow ? count + 1 : 1,
+    windowStart: inWindow ? windowStart : now,
+  };
+  await ref.set({ attempts, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  throw new HttpsError('permission-denied', 'Clave incorrecta.');
+}
+
+async function requireRootSuperAdmin(uid: string, email?: string): Promise<void> {
+  await requireSuperAdmin(uid, email);
+  const profile = (await getFirestore().collection('users').doc(uid).get()).data();
+  const mail = (email || profile?.email || '').toString().toLowerCase();
+  if (mail !== ROOT_SUPER_ADMIN_EMAIL) {
+    throw new HttpsError(
+      'permission-denied',
+      'Solo la cuenta principal puede agregar o quitar super admins.'
+    );
+  }
+}
+
 async function assertBrandOwnerOrSuper(uid: string, brandId: string): Promise<{
   brand: Record<string, unknown>;
   isSuper: boolean;
@@ -745,13 +805,26 @@ export const getPublicPlansConfig = onCall(
   }
 );
 
+/** Superadmin: confirma la clave para ver el cambio de precios. */
+export const verifyPlatformPricePin = onCall(
+  { region: 'southamerica-east1' },
+  async (request) => {
+    const uid = requireAuthUid(request);
+    await requireSuperAdmin(uid, request.auth?.token?.email as string | undefined);
+    const data = (request.data || {}) as { pin?: string };
+    await assertPriceChangePin(uid, data.pin);
+    return { ok: true };
+  }
+);
+
 /** Superadmin: actualizar precios en Firestore (fuente de verdad del cobro). */
 export const updatePlatformPlanPrices = onCall(
   { region: 'southamerica-east1' },
   async (request) => {
     const uid = requireAuthUid(request);
     await requireSuperAdmin(uid, request.auth?.token?.email as string | undefined);
-    const data = (request.data || {}) as { pro?: number; enterprise?: number };
+    const data = (request.data || {}) as { pro?: number; enterprise?: number; pin?: string };
+    await assertPriceChangePin(uid, data.pin);
     const pro = Number(data.pro);
     const enterprise = Number(data.enterprise);
     if (!Number.isFinite(pro) || pro < 1 || !Number.isFinite(enterprise) || enterprise < 1) {
@@ -767,6 +840,156 @@ export const updatePlatformPlanPrices = onCall(
       { merge: true }
     );
     return { ok: true, prices: { pro, enterprise } };
+  }
+);
+
+/** Superadmin: lista de cuentas con acceso a la plataforma. */
+export const listPlatformSuperAdmins = onCall(
+  { region: 'southamerica-east1' },
+  async (request) => {
+    const uid = requireAuthUid(request);
+    await requireSuperAdmin(uid, request.auth?.token?.email as string | undefined);
+    const db = getFirestore();
+    const snap = await db.collection('users').where('role', '==', 'super_admin').get();
+    const byId = new Map<string, Record<string, unknown>>();
+    for (const docSnap of snap.docs) {
+      byId.set(docSnap.id, { uid: docSnap.id, ...docSnap.data() });
+    }
+    const rootSnap = await db
+      .collection('users')
+      .where('email', '==', ROOT_SUPER_ADMIN_EMAIL)
+      .limit(1)
+      .get();
+    for (const docSnap of rootSnap.docs) {
+      byId.set(docSnap.id, { uid: docSnap.id, ...docSnap.data() });
+    }
+    const admins = [...byId.values()]
+      .map((row) => ({
+        uid: String(row.uid || ''),
+        name: String(row.name || 'Super admin'),
+        email: String(row.email || '').toLowerCase(),
+        active: row.active !== false,
+      }))
+      .sort((a, b) => a.email.localeCompare(b.email, 'es'));
+    return { admins };
+  }
+);
+
+/** Cuenta principal: convierte un usuario existente en super admin. */
+export const promotePlatformSuperAdmin = onCall(
+  { region: 'southamerica-east1' },
+  async (request) => {
+    const uid = requireAuthUid(request);
+    await requireRootSuperAdmin(uid, request.auth?.token?.email as string | undefined);
+    const email = String((request.data as { email?: string } | undefined)?.email || '')
+      .trim()
+      .toLowerCase();
+    if (!email.includes('@')) {
+      throw new HttpsError('invalid-argument', 'Ingresá un email válido.');
+    }
+    const db = getFirestore();
+    let target: FirebaseFirestore.DocumentSnapshot | undefined = (
+      await db.collection('users').where('email', '==', email).limit(1).get()
+    ).docs[0];
+    if (!target) {
+      try {
+        const authUser = await getAuth().getUserByEmail(email);
+        const userDoc = await db.collection('users').doc(authUser.uid).get();
+        if (userDoc.exists) target = userDoc;
+      } catch {
+        target = undefined;
+      }
+    }
+    if (!target?.exists) {
+      throw new HttpsError(
+        'not-found',
+        'No hay una cuenta con ese email. Primero tiene que registrarse o ser creado.'
+      );
+    }
+    const data = target.data() || {};
+    if (data.role === 'super_admin' || email === ROOT_SUPER_ADMIN_EMAIL) {
+      throw new HttpsError('already-exists', 'Esa cuenta ya es super admin.');
+    }
+    await target.ref.set(
+      {
+        role: 'super_admin',
+        brandId: null,
+        branchId: null,
+        active: true,
+        pendingApproval: false,
+        previousRole: data.role || 'employee',
+        previousBrandId: data.brandId ?? null,
+        previousBranchId: data.branchId ?? null,
+        promotedAt: FieldValue.serverTimestamp(),
+        promotedBy: uid,
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true }
+    );
+    await syncUserClaims(target.id, {
+      ...data,
+      role: 'super_admin',
+      brandId: null,
+      active: true,
+      pendingApproval: false,
+    });
+    return { ok: true, uid: target.id, email };
+  }
+);
+
+/** Cuenta principal: saca el acceso de super admin y restaura el rol anterior. */
+export const demotePlatformSuperAdmin = onCall(
+  { region: 'southamerica-east1' },
+  async (request) => {
+    const uid = requireAuthUid(request);
+    await requireRootSuperAdmin(uid, request.auth?.token?.email as string | undefined);
+    const targetUid = String((request.data as { uid?: string } | undefined)?.uid || '').trim();
+    if (!targetUid) {
+      throw new HttpsError('invalid-argument', 'Falta el usuario.');
+    }
+    if (targetUid === uid) {
+      throw new HttpsError('failed-precondition', 'No podés quitarte el acceso a vos mismo.');
+    }
+    const db = getFirestore();
+    const ref = db.collection('users').doc(targetUid);
+    const snap = await ref.get();
+    if (!snap.exists) throw new HttpsError('not-found', 'Usuario no encontrado.');
+    const data = snap.data() || {};
+    const email = String(data.email || '').toLowerCase();
+    if (email === ROOT_SUPER_ADMIN_EMAIL) {
+      throw new HttpsError('failed-precondition', 'La cuenta principal no se puede quitar.');
+    }
+    if (data.role !== 'super_admin') {
+      throw new HttpsError('failed-precondition', 'Esa cuenta no es super admin.');
+    }
+    const restoredRole = String(data.previousRole || 'employee');
+    const restoredBrandId =
+      typeof data.previousBrandId === 'string' && data.previousBrandId.trim()
+        ? data.previousBrandId.trim()
+        : ADVANCE_BRAND_ID;
+    const restoredBranchId =
+      typeof data.previousBranchId === 'string' && data.previousBranchId.trim()
+        ? data.previousBranchId.trim()
+        : null;
+    await ref.set(
+      {
+        role: restoredRole === 'super_admin' ? 'employee' : restoredRole,
+        brandId: restoredBrandId,
+        branchId: restoredBranchId,
+        previousRole: FieldValue.delete(),
+        previousBrandId: FieldValue.delete(),
+        previousBranchId: FieldValue.delete(),
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true }
+    );
+    await syncUserClaims(targetUid, {
+      ...data,
+      role: restoredRole === 'super_admin' ? 'employee' : restoredRole,
+      brandId: restoredBrandId,
+      active: data.active !== false,
+    });
+    return { ok: true };
   }
 );
 

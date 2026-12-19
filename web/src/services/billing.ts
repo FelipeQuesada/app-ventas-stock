@@ -148,12 +148,41 @@ export async function cancelSubscription(brandId: string): Promise<void> {
   await fn({ brandId });
 }
 
+export async function verifyPlatformPricePin(pin: string): Promise<void> {
+  const fn = httpsCallable(billingFunctions(), 'verifyPlatformPricePin');
+  await fn({ pin });
+}
+
 export async function updatePlatformPrices(prices: {
   pro: number;
   enterprise: number;
+  pin: string;
 }): Promise<void> {
   const fn = httpsCallable(billingFunctions(), 'updatePlatformPlanPrices');
   await fn(prices);
+}
+
+export type PlatformSuperAdmin = {
+  uid: string;
+  name: string;
+  email: string;
+  active: boolean;
+};
+
+export async function listPlatformSuperAdmins(): Promise<PlatformSuperAdmin[]> {
+  const fn = httpsCallable(billingFunctions(), 'listPlatformSuperAdmins');
+  const res = await fn({});
+  return ((res.data as { admins?: PlatformSuperAdmin[] }).admins || []) as PlatformSuperAdmin[];
+}
+
+export async function promotePlatformSuperAdmin(email: string): Promise<void> {
+  const fn = httpsCallable(billingFunctions(), 'promotePlatformSuperAdmin');
+  await fn({ email });
+}
+
+export async function demotePlatformSuperAdmin(uid: string): Promise<void> {
+  const fn = httpsCallable(billingFunctions(), 'demotePlatformSuperAdmin');
+  await fn({ uid });
 }
 
 export async function adminSetBrandBilling(input: {
