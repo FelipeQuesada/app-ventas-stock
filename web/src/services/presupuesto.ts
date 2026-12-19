@@ -31,6 +31,10 @@ export interface PresupuestoData {
   brandWhatsapp?: string | null;
   brandEmail?: string | null;
   brandTagline?: string | null;
+  brandPrimaryColor?: string | null;
+  brandSecondaryColor?: string | null;
+  /** Solo Advance puede usar logo/colores por defecto del tema Advance */
+  useAdvanceDefaults?: boolean;
 }
 
 function toIsoDate(value: Date | string): string {
@@ -58,13 +62,68 @@ export function presupuestoToPdfData(p: Presupuesto): PresupuestoData {
   };
 }
 
-const BRAND = {
+const ADVANCE_THEME = {
   dark: '#2E6B8E',
   mid: '#5A93B5',
   light: '#84B1CE',
   soft: '#D6E8F2',
   text: '#1A1A2E',
 };
+
+const NEUTRAL_THEME = {
+  dark: '#1E293B',
+  mid: '#475569',
+  light: '#94A3B8',
+  soft: '#E2E8F0',
+  text: '#1A1A2E',
+};
+
+function parseHexColor(value?: string | null): string | null {
+  if (!value) return null;
+  const raw = value.trim();
+  if (/^#[0-9A-Fa-f]{6}$/.test(raw)) return raw.toUpperCase();
+  if (/^#[0-9A-Fa-f]{3}$/.test(raw)) {
+    return `#${raw[1]}${raw[1]}${raw[2]}${raw[2]}${raw[3]}${raw[3]}`.toUpperCase();
+  }
+  return null;
+}
+
+function hexToRgb(hex: string): [number, number, number] {
+  return [
+    parseInt(hex.slice(1, 3), 16),
+    parseInt(hex.slice(3, 5), 16),
+    parseInt(hex.slice(5, 7), 16),
+  ];
+}
+
+function mixHex(a: string, b: string, t: number): string {
+  const [ar, ag, ab] = hexToRgb(a);
+  const [br, bg, bb] = hexToRgb(b);
+  const mix = (x: number, y: number) => Math.round(x + (y - x) * t);
+  const toHex = (n: number) => n.toString(16).padStart(2, '0');
+  return `#${toHex(mix(ar, br))}${toHex(mix(ag, bg))}${toHex(mix(ab, bb))}`.toUpperCase();
+}
+
+function resolvePresupuestoTheme(
+  primary?: string | null,
+  secondary?: string | null,
+  useAdvanceDefaults = false
+) {
+  const p = parseHexColor(primary);
+  const s = parseHexColor(secondary);
+  if (!p && !s) {
+    return useAdvanceDefaults ? ADVANCE_THEME : NEUTRAL_THEME;
+  }
+  const dark = p || s || (useAdvanceDefaults ? ADVANCE_THEME.dark : NEUTRAL_THEME.dark);
+  const mid = s || p || (useAdvanceDefaults ? ADVANCE_THEME.mid : NEUTRAL_THEME.mid);
+  return {
+    dark,
+    mid,
+    light: mixHex(mid, '#FFFFFF', 0.35),
+    soft: mixHex(mid, '#FFFFFF', 0.72),
+    text: '#1A1A2E',
+  };
+}
 
 function escapeHtml(value: string): string {
   return value
@@ -87,14 +146,14 @@ function formatDisplayDate(iso: string): string {
 /** Nombre sugerido al guardar el PDF (también va en <title>). */
 export function buildPresupuestoDocumentTitle(
   clientName?: string,
-  brandName = 'Advance Coat'
+  brandName = 'Presupuesto'
 ): string {
   const clean = (clientName ?? '')
     .trim()
     .replace(/[\\/:*?"<>|]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  const brand = brandName.trim() || 'Advance Coat';
+  const brand = brandName.trim() || 'Presupuesto';
   return clean ? `Presupuesto ${brand} ${clean}` : `Presupuesto ${brand}`;
 }
 
@@ -114,20 +173,31 @@ export function buildPresupuestoHtml(data: PresupuestoData): string {
     data.discountType === 'percent'
       ? `Descuento (${data.discountValue ?? 0}%)`
       : 'Descuento';
-  const brandName = (data.brandName ?? 'Advance Coat').trim() || 'Advance Coat';
+  const brandName = (data.brandName ?? '').trim() || 'Presupuesto';
   const brandTagline = data.brandTagline?.trim() || '';
   const brandEmail = data.brandEmail?.trim() || '';
   const brandWhatsapp = data.brandWhatsapp?.trim() || '';
+  const useAdvanceDefaults = data.useAdvanceDefaults === true;
+  const theme = resolvePresupuestoTheme(
+    data.brandPrimaryColor,
+    data.brandSecondaryColor,
+    useAdvanceDefaults
+  );
   const logoUrl =
     data.brandLogoUrl?.trim() ||
-    (typeof window !== 'undefined'
-      ? `${window.location.origin}/logo-advance.png`
-      : '/logo-advance.png');
+    (useAdvanceDefaults
+      ? typeof window !== 'undefined'
+        ? `${window.location.origin}/logo-advance.png`
+        : '/logo-advance.png'
+      : '');
+  const logoHtml = logoUrl
+    ? `<img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(brandName)}" />`
+    : '';
 
   const minRows = 8;
   const rowsHtml = Array.from({ length: Math.max(minRows, data.items.length) }, (_, index) => {
     const item = data.items[index];
-    const stripe = index % 2 === 0 ? BRAND.soft : BRAND.light;
+    const stripe = index % 2 === 0 ? theme.soft : theme.light;
     if (!item) {
       return `<tr style="background:${stripe}"><td>&nbsp;</td><td></td><td></td><td></td></tr>`;
     }
@@ -165,14 +235,14 @@ export function buildPresupuestoHtml(data: PresupuestoData): string {
 <html lang="es">
 <head>
   <meta charset="utf-8" />
-  <title>${escapeHtml(buildPresupuestoDocumentTitle(data.clientName))}</title>
+  <title>${escapeHtml(buildPresupuestoDocumentTitle(data.clientName, brandName))}</title>
   <style>
     @page { size: A4; margin: 12mm; }
     * { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: Arial, Helvetica, sans-serif;
-      color: ${BRAND.text};
+      color: ${theme.text};
       background: #fff;
     }
     .sheet { width: 100%; max-width: 780px; margin: 0 auto; }
@@ -180,7 +250,7 @@ export function buildPresupuestoHtml(data: PresupuestoData): string {
       display: flex;
       align-items: stretch;
       justify-content: space-between;
-      background: ${BRAND.dark};
+      background: ${theme.dark};
       color: #fff;
       min-height: 92px;
       clip-path: polygon(0 0, 100% 0, 100% 78%, 0 100%);
@@ -193,7 +263,7 @@ export function buildPresupuestoHtml(data: PresupuestoData): string {
     .date-box {
       align-self: center;
       background: #fff;
-      color: ${BRAND.text};
+      color: ${theme.text};
       padding: 10px 14px;
       font-weight: 700;
       font-size: 14px;
@@ -211,7 +281,7 @@ export function buildPresupuestoHtml(data: PresupuestoData): string {
       margin: 0 0 8px;
       font-size: 12px;
       letter-spacing: 0.6px;
-      color: ${BRAND.dark};
+      color: ${theme.dark};
     }
     .contacts p { margin: 0 0 4px; }
     table {
@@ -221,7 +291,7 @@ export function buildPresupuestoHtml(data: PresupuestoData): string {
       font-size: 13px;
     }
     thead th {
-      background: ${BRAND.dark};
+      background: ${theme.dark};
       color: #fff;
       padding: 10px 12px;
       text-align: left;
@@ -240,12 +310,12 @@ export function buildPresupuestoHtml(data: PresupuestoData): string {
     }
     .total-box {
       min-width: 260px;
-      background: ${BRAND.soft};
+      background: ${theme.soft};
       display: flex;
       flex-direction: column;
       gap: 6px;
       padding: 12px 16px;
-      color: ${BRAND.dark};
+      color: ${theme.dark};
     }
     .total-row {
       display: flex;
@@ -258,7 +328,7 @@ export function buildPresupuestoHtml(data: PresupuestoData): string {
     .total-row.final {
       margin-top: 4px;
       padding-top: 8px;
-      border-top: 1px solid ${BRAND.light};
+      border-top: 1px solid ${theme.light};
       font-size: 15px;
       font-weight: 700;
     }
@@ -276,7 +346,7 @@ export function buildPresupuestoHtml(data: PresupuestoData): string {
       margin: 0 0 8px;
       font-size: 13px;
       letter-spacing: 0.5px;
-      color: ${BRAND.dark};
+      color: ${theme.dark};
     }
     .details ul {
       margin: 0;
@@ -293,11 +363,11 @@ export function buildPresupuestoHtml(data: PresupuestoData): string {
     .sign .name {
       font-family: "Segoe Script", "Brush Script MT", cursive;
       font-size: 28px;
-      color: ${BRAND.dark};
+      color: ${theme.dark};
     }
     .footer {
       margin-top: 28px;
-      background: ${BRAND.dark};
+      background: ${theme.dark};
       color: #fff;
       display: flex;
       justify-content: space-around;
@@ -318,7 +388,7 @@ export function buildPresupuestoHtml(data: PresupuestoData): string {
   <div class="sheet">
     <div class="header">
       <div class="brand">
-        <img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(brandName)}" />
+        ${logoHtml}
         <div>
           <h1>${escapeHtml(brandName.toUpperCase())}</h1>
           ${brandTagline ? `<p>${escapeHtml(brandTagline)}</p>` : ''}

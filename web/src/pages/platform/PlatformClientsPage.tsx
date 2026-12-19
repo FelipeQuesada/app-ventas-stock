@@ -79,7 +79,7 @@ export function PlatformClientsPage() {
       </div>
 
       <div className="row" style={{ gap: 12, marginBottom: 16, flexWrap: 'wrap', alignItems: 'end' }}>
-        <div className="field" style={{ margin: 0, minWidth: 220 }}>
+        <div className="field" style={{ margin: 0, minWidth: 220, flex: '1 1 220px' }}>
           <label htmlFor="clientSearch">Buscar</label>
           <input
             id="clientSearch"
@@ -89,16 +89,32 @@ export function PlatformClientsPage() {
           />
         </div>
         <div className="field" style={{ margin: 0 }}>
-          <label htmlFor="clientFilter">Filtro</label>
-          <select
-            id="clientFilter"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value as Filter)}
-          >
-            <option value="open">Sin terminar ({openCount})</option>
-            <option value="converted">Convertidos</option>
-            <option value="all">Todos ({leads.length})</option>
-          </select>
+          <span className="platform-filter-label">Filtro</span>
+          <div className="platform-filter-chips" role="group" aria-label="Filtro de clientes">
+            <button
+              type="button"
+              className={`platform-filter-chip ${filter === 'open' ? 'is-active' : ''}`}
+              onClick={() => setFilter('open')}
+            >
+              Sin terminar
+              <span className="platform-filter-count">{openCount}</span>
+            </button>
+            <button
+              type="button"
+              className={`platform-filter-chip ${filter === 'converted' ? 'is-active' : ''}`}
+              onClick={() => setFilter('converted')}
+            >
+              Convertidos
+            </button>
+            <button
+              type="button"
+              className={`platform-filter-chip ${filter === 'all' ? 'is-active' : ''}`}
+              onClick={() => setFilter('all')}
+            >
+              Todos
+              <span className="platform-filter-count">{leads.length}</span>
+            </button>
+          </div>
         </div>
         <button type="button" className="btn btn-ghost" onClick={() => void load()}>
           Recargar

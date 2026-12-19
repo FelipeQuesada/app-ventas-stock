@@ -316,6 +316,9 @@ export default function PresupuestoScreen() {
     brandWhatsapp: brand?.whatsapp || brand?.phone,
     brandEmail: brand?.email,
     brandTagline: isAdvanceBrand(brand?.id) ? 'RESINAS EPOXI' : null,
+    brandPrimaryColor: brand?.primaryColor,
+    brandSecondaryColor: brand?.secondaryColor,
+    useAdvanceDefaults: isAdvanceBrand(brand?.id),
   });
 
   const handlePreviewPdf = async () => {

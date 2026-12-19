@@ -106,7 +106,8 @@ export function PresupuestoPage() {
   const [params] = useSearchParams();
   const editId = params.get('edit');
   const todayIso = () => toLocalDateInputValue();
-  const advanceContacts = isAdvanceBrand(brand?.id);
+  const isAdvance = isAdvanceBrand(brand?.id);
+  const advanceContacts = isAdvance;
 
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -178,6 +179,12 @@ export function PresupuestoPage() {
     if (lockValidUntil) return;
     setValidUntil(defaultValidUntil(date));
   }, [date, lockValidUntil]);
+
+  useEffect(() => {
+    if (!isAdvance && category === MAYORISTA_CATEGORY) {
+      setCategory(null);
+    }
+  }, [isAdvance, category]);
 
   useEffect(() => {
     if (editId || contactName) return;
@@ -468,7 +475,10 @@ export function PresupuestoPage() {
           brandLogoUrl: brand?.logoUrl,
           brandWhatsapp: brand?.whatsapp || brand?.phone,
           brandEmail: brand?.email,
-          brandTagline: isAdvanceBrand(brand?.id) ? 'RESINAS EPOXI' : null,
+          brandTagline: isAdvance ? 'RESINAS EPOXI' : null,
+          brandPrimaryColor: brand?.primaryColor,
+          brandSecondaryColor: brand?.secondaryColor,
+          useAdvanceDefaults: isAdvance,
         }),
         buildPresupuestoDocumentTitle(clientName, brand?.name)
       );
@@ -606,15 +616,17 @@ export function PresupuestoPage() {
             >
               Todas
             </button>
-            <button
-              type="button"
-              className={`chip ${category === MAYORISTA_CATEGORY ? 'active' : ''}`}
-              onClick={() =>
-                setCategory(category === MAYORISTA_CATEGORY ? null : MAYORISTA_CATEGORY)
-              }
-            >
-              Mayorista
-            </button>
+            {isAdvance ? (
+              <button
+                type="button"
+                className={`chip ${category === MAYORISTA_CATEGORY ? 'active' : ''}`}
+                onClick={() =>
+                  setCategory(category === MAYORISTA_CATEGORY ? null : MAYORISTA_CATEGORY)
+                }
+              >
+                Mayorista
+              </button>
+            ) : null}
             {categories.map((c) => (
               <button
                 key={c}
@@ -627,7 +639,7 @@ export function PresupuestoPage() {
             ))}
         </div>
 
-        {category === MAYORISTA_CATEGORY && (
+        {isAdvance && category === MAYORISTA_CATEGORY && (
           <WholesaleSection products={products} onAdd={addWholesaleLines} />
         )}
 

@@ -10,7 +10,7 @@ import {
 import { useFocusEffect, useRouter, Stack } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import type { Presupuesto } from '@advance-coat/shared';
-import { formatCurrency } from '@advance-coat/shared';
+import { formatCurrency, isAdvanceBrand } from '@advance-coat/shared';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { EmptyState, LoadingScreen } from '@/components/ui/EmptyState';
@@ -21,12 +21,15 @@ import {
   buildPresupuestoDocumentTitle,
   presupuestoToPdfData,
 } from '@/services/presupuesto';
+import { useBrand } from '@/context/BrandContext';
 import { formatDate } from '@/utils/format';
 import { showAlert, showConfirm } from '@/utils/alert';
 import { colors, radius, spacing, typography } from '@/constants/theme';
 
 export default function PresupuestoListScreen() {
   const router = useRouter();
+  const { brand } = useBrand();
+  const isAdvance = isAdvanceBrand(brand?.id);
   const [items, setItems] = useState<Presupuesto[]>([]);
   const [loading, setLoading] = useState(true);
   const [pdfPreview, setPdfPreview] = useState<PdfPreviewState>(null);
@@ -54,10 +57,20 @@ export default function PresupuestoListScreen() {
 
   const openPdf = async (p: Presupuesto) => {
     try {
-      const html = await buildPresupuestoHtmlAsync(presupuestoToPdfData(p));
+      const html = await buildPresupuestoHtmlAsync({
+        ...presupuestoToPdfData(p),
+        brandName: brand?.name,
+        brandLogoUrl: brand?.logoUrl,
+        brandWhatsapp: brand?.whatsapp || brand?.phone,
+        brandEmail: brand?.email,
+        brandTagline: isAdvance ? 'RESINAS EPOXI' : null,
+        brandPrimaryColor: brand?.primaryColor,
+        brandSecondaryColor: brand?.secondaryColor,
+        useAdvanceDefaults: isAdvance,
+      });
       setPdfPreview({
         html,
-        title: buildPresupuestoDocumentTitle(p.customer.name),
+        title: buildPresupuestoDocumentTitle(p.customer.name, brand?.name),
       });
     } catch (err) {
       showAlert('Error', err instanceof Error ? err.message : 'No se pudo armar el PDF');

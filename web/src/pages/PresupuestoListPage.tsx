@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FileText, Pencil, Trash2 } from 'lucide-react';
 import type { Presupuesto } from '@advance-coat/shared';
-import { formatCurrency, formatShortDateTime } from '@advance-coat/shared';
+import { formatCurrency, formatShortDateTime, isAdvanceBrand } from '@advance-coat/shared';
 import { format, isValid } from 'date-fns';
 import { printHtml } from '../services/export';
 import { presupuestoToPdfData, buildPresupuestoHtml, buildPresupuestoDocumentTitle } from '../services/presupuesto';
 import { deletePresupuesto, getPresupuestos } from '../services/presupuestos';
+import { useBrand } from '../context/BrandContext';
 
 function formatDay(date: Date | undefined): string {
   if (!date || !isValid(date)) return '—';
@@ -27,9 +28,11 @@ function formatWhen(date: Date | undefined): string {
 }
 
 export function PresupuestoListPage() {
+  const { brand } = useBrand();
   const [rows, setRows] = useState<Presupuesto[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const isAdvance = isAdvanceBrand(brand?.id);
 
   async function load() {
     setLoading(true);
@@ -52,8 +55,18 @@ export function PresupuestoListPage() {
 
   function openPdf(p: Presupuesto) {
     printHtml(
-      buildPresupuestoHtml(presupuestoToPdfData(p)),
-      buildPresupuestoDocumentTitle(p.customer.name)
+      buildPresupuestoHtml({
+        ...presupuestoToPdfData(p),
+        brandName: brand?.name,
+        brandLogoUrl: brand?.logoUrl,
+        brandWhatsapp: brand?.whatsapp || brand?.phone,
+        brandEmail: brand?.email,
+        brandTagline: isAdvance ? 'RESINAS EPOXI' : null,
+        brandPrimaryColor: brand?.primaryColor,
+        brandSecondaryColor: brand?.secondaryColor,
+        useAdvanceDefaults: isAdvance,
+      }),
+      buildPresupuestoDocumentTitle(p.customer.name, brand?.name)
     );
   }
 

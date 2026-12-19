@@ -43,6 +43,10 @@ export interface Brand {
   /** slug URL-friendly único */
   slug: string;
   logoUrl?: string;
+  /** Color principal de marca (presupuestos / PDF), hex #RRGGBB */
+  primaryColor?: string;
+  /** Color secundario de marca (acentos en presupuestos), hex #RRGGBB */
+  secondaryColor?: string;
   ownerUid: string;
   planId: PlanId;
   status: BrandStatus;

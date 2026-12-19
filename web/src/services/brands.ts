@@ -42,6 +42,14 @@ function mapBrand(id: string, data: Record<string, unknown>): Brand {
     name: (data.name as string) || id,
     slug: (data.slug as string) || id,
     logoUrl: (data.logoUrl as string) || undefined,
+    primaryColor:
+      typeof data.primaryColor === 'string' && data.primaryColor.trim()
+        ? data.primaryColor.trim()
+        : undefined,
+    secondaryColor:
+      typeof data.secondaryColor === 'string' && data.secondaryColor.trim()
+        ? data.secondaryColor.trim()
+        : undefined,
     ownerUid: (data.ownerUid as string) || '',
     planId: normalizePlanId(data.planId as string),
     status: (data.status as BrandStatus) || 'active',
@@ -203,6 +211,8 @@ export async function updateBrand(
   data: Partial<{
     name: string;
     logoUrl: string | null;
+    primaryColor: string | null;
+    secondaryColor: string | null;
     planId: PlanId;
     status: BrandStatus;
     inviteCode: string;
@@ -223,6 +233,8 @@ export async function updateBrand(
   const payload: Record<string, unknown> = { updatedAt: serverTimestamp() };
   if (data.name !== undefined) payload.name = data.name.trim();
   if (data.logoUrl !== undefined) payload.logoUrl = data.logoUrl;
+  if (data.primaryColor !== undefined) payload.primaryColor = data.primaryColor;
+  if (data.secondaryColor !== undefined) payload.secondaryColor = data.secondaryColor;
   if (data.planId !== undefined) payload.planId = data.planId;
   if (data.status !== undefined) payload.status = data.status;
   if (data.inviteCode !== undefined) payload.inviteCode = data.inviteCode;

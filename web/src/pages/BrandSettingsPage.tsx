@@ -20,12 +20,23 @@ import { PaymentMethodsEditor } from '../components/PaymentMethodsEditor';
 
 const ADVANCE_LOGO_PATH = '/logo-advance.png';
 
+function normalizeHexColor(value: string): string | null {
+  const raw = value.trim();
+  if (/^#[0-9A-Fa-f]{6}$/.test(raw)) return raw.toUpperCase();
+  if (/^#[0-9A-Fa-f]{3}$/.test(raw)) {
+    return `#${raw[1]}${raw[1]}${raw[2]}${raw[2]}${raw[3]}${raw[3]}`.toUpperCase();
+  }
+  return null;
+}
+
 export function BrandSettingsPage() {
   const { user, emailVerified, refreshUser } = useAuth();
   const { brand, isBrandAdmin, limits, refreshBrand } = useBrand();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
+  const [primaryColor, setPrimaryColor] = useState('#2E6B8E');
+  const [secondaryColor, setSecondaryColor] = useState('#84B1CE');
   const [inviteCode, setInviteCode] = useState('');
   const [telegramChatId, setTelegramChatId] = useState('');
   const [telegramEnabled, setTelegramEnabled] = useState(true);
@@ -40,6 +51,10 @@ export function BrandSettingsPage() {
     setName(brand.name ?? '');
     setPhone(brand.phone ?? '');
     setWhatsapp(brand.whatsapp ?? brand.phone ?? '');
+    setPrimaryColor(brand.primaryColor || (brand.id === DEFAULT_BRAND_ID ? '#2E6B8E' : '#1e293b'));
+    setSecondaryColor(
+      brand.secondaryColor || (brand.id === DEFAULT_BRAND_ID ? '#84B1CE' : '#94a3b8')
+    );
     setInviteCode(brand.inviteCode ?? '');
     setTelegramChatId(brand.telegramChatId ?? '');
     setTelegramEnabled(brand.telegramEnabled !== false);
@@ -48,6 +63,8 @@ export function BrandSettingsPage() {
     brand?.name,
     brand?.phone,
     brand?.whatsapp,
+    brand?.primaryColor,
+    brand?.secondaryColor,
     brand?.inviteCode,
     brand?.telegramChatId,
     brand?.telegramEnabled,
@@ -102,10 +119,17 @@ export function BrandSettingsPage() {
     setError('');
     setMessage('');
     try {
+      const primary = normalizeHexColor(primaryColor);
+      const secondary = normalizeHexColor(secondaryColor);
+      if (!primary || !secondary) {
+        throw new Error('Elegí dos colores válidos (formato #RRGGBB).');
+      }
       await updateBrand(brand.id, {
         name: name.trim(),
         phone: phone.trim() || null,
         whatsapp: whatsapp.trim() || null,
+        primaryColor: primary,
+        secondaryColor: secondary,
       });
       await refreshBrand();
       setMessage('Marca actualizada.');
@@ -287,6 +311,10 @@ export function BrandSettingsPage() {
             disabled={saving}
             onFile={(file) => void handleLogoFile(file)}
           />
+          <p className="caja-hint">
+            Este logo aparece en los presupuestos. Si no hay uno, se muestra solo el nombre
+            {isAdvance ? ' (Advance puede usar el logo guardado).' : '.'}
+          </p>
 
           {isAdvance && !brand.logoUrl ? (
             <button
@@ -299,6 +327,62 @@ export function BrandSettingsPage() {
               Usar logo Advance guardado
             </button>
           ) : null}
+
+          <div className="row" style={{ gap: 16, marginTop: 16, flexWrap: 'wrap' }}>
+            <div className="field" style={{ margin: 0, minWidth: 160 }}>
+              <label htmlFor="brandPrimaryColor">Color principal</label>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <input
+                  id="brandPrimaryColor"
+                  type="color"
+                  value={normalizeHexColor(primaryColor) || '#1e293b'}
+                  onChange={(e) => setPrimaryColor(e.target.value.toUpperCase())}
+                  style={{ width: 48, height: 36, padding: 0, border: 'none', cursor: 'pointer' }}
+                />
+                <input
+                  value={primaryColor}
+                  onChange={(e) => setPrimaryColor(e.target.value)}
+                  placeholder="#1E293B"
+                  style={{ flex: 1, minWidth: 0 }}
+                />
+              </div>
+            </div>
+            <div className="field" style={{ margin: 0, minWidth: 160 }}>
+              <label htmlFor="brandSecondaryColor">Color secundario</label>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <input
+                  id="brandSecondaryColor"
+                  type="color"
+                  value={normalizeHexColor(secondaryColor) || '#94a3b8'}
+                  onChange={(e) => setSecondaryColor(e.target.value.toUpperCase())}
+                  style={{ width: 48, height: 36, padding: 0, border: 'none', cursor: 'pointer' }}
+                />
+                <input
+                  value={secondaryColor}
+                  onChange={(e) => setSecondaryColor(e.target.value)}
+                  placeholder="#94A3B8"
+                  style={{ flex: 1, minWidth: 0 }}
+                />
+              </div>
+            </div>
+          </div>
+          <p className="caja-hint">
+            Se usan en el encabezado, tabla y pie de los presupuestos PDF.
+          </p>
+          <div
+            aria-hidden
+            style={{
+              marginTop: 10,
+              display: 'flex',
+              height: 36,
+              borderRadius: 10,
+              overflow: 'hidden',
+              border: '1px solid rgba(15,23,42,0.08)',
+            }}
+          >
+            <div style={{ flex: 1, background: normalizeHexColor(primaryColor) || '#1e293b' }} />
+            <div style={{ flex: 1, background: normalizeHexColor(secondaryColor) || '#94a3b8' }} />
+          </div>
 
           <button className="btn btn-primary" type="submit" disabled={saving} style={{ marginTop: 16 }}>
             {saving ? 'Guardando…' : 'Guardar marca'}

@@ -14,6 +14,7 @@ import {
   buildSalePaymentData,
   isInvoiceEligibleMethod,
   getUniqueProductCategories,
+  isAdvanceBrand,
   MAYORISTA_CATEGORY,
   WHOLESALE_OFFERS,
   lineKey,
@@ -110,6 +111,7 @@ export function SalesPage() {
   const [params] = useSearchParams();
   const editId = params.get('edit');
   const draftId = params.get('draft');
+  const isAdvance = isAdvanceBrand(brand?.id);
 
   const paymentMethods = useMemo(
     () =>
@@ -154,6 +156,12 @@ export function SalesPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const loadedSaleKey = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!isAdvance && category === MAYORISTA_CATEGORY) {
+      setCategory(null);
+    }
+  }, [isAdvance, category]);
 
   useEffect(() => {
     if (selectedPayments.length > 0 || paymentMethods.length === 0) return;
@@ -631,7 +639,7 @@ export function SalesPage() {
         />
       </div>
 
-      {categories.length > 0 && (
+      {(categories.length > 0 || isAdvance) && (
         <div className="sale-category-chips">
           <button
             type="button"
@@ -640,13 +648,15 @@ export function SalesPage() {
           >
             Todas
           </button>
-          <button
-            type="button"
-            className={`chip ${category === MAYORISTA_CATEGORY ? 'active' : ''}`}
-            onClick={() => setCategory(category === MAYORISTA_CATEGORY ? null : MAYORISTA_CATEGORY)}
-          >
-            Mayorista
-          </button>
+          {isAdvance ? (
+            <button
+              type="button"
+              className={`chip ${category === MAYORISTA_CATEGORY ? 'active' : ''}`}
+              onClick={() => setCategory(category === MAYORISTA_CATEGORY ? null : MAYORISTA_CATEGORY)}
+            >
+              Mayorista
+            </button>
+          ) : null}
           {categories.map((c) => (
             <button
               key={c}
@@ -660,7 +670,7 @@ export function SalesPage() {
         </div>
       )}
 
-      {category === MAYORISTA_CATEGORY && (
+      {isAdvance && category === MAYORISTA_CATEGORY && (
         <WholesaleSection
           products={products}
           onAdd={(lines) => cart.setItems(mergeWholesaleLines(cart.items, lines))}
