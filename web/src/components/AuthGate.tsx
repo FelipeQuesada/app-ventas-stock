@@ -51,13 +51,6 @@ function PaymentRequiredScreen({
       .catch(() => undefined);
   }, []);
 
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      void onRefresh();
-    }, 5000);
-    return () => window.clearInterval(id);
-  }, [onRefresh]);
-
   // Vuelta desde Mercado Pago: si el plan no se activó → compra cancelada (como en SISMO).
   useEffect(() => {
     if (handledMpReturn.current) return;
@@ -277,6 +270,42 @@ function PaymentRequiredScreen({
   );
 }
 
+function MissingProfileRedirect({
+  onRetry,
+  profileError,
+}: {
+  onRetry: () => Promise<void>;
+  profileError: string | null;
+}) {
+  const [gaveUp, setGaveUp] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      await onRetry().catch(() => undefined);
+      await new Promise((r) => window.setTimeout(r, 800));
+      if (!alive) return;
+      await onRetry().catch(() => undefined);
+      if (!alive) return;
+      setGaveUp(true);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [onRetry]);
+
+  useEffect(() => {
+    if (!gaveUp) return;
+    void signOutUser();
+  }, [gaveUp]);
+
+  if (!gaveUp) {
+    return <div className="loading-screen">Cargando…</div>;
+  }
+
+  return <Navigate to="/login" replace state={{ profileError }} />;
+}
+
 export function AuthGate() {
   const { user, emailVerified, profile, loading, profileError, refreshProfile, refreshUser } =
     useAuth();
@@ -311,35 +340,7 @@ export function AuthGate() {
   }
 
   if (!profile) {
-    return (
-      <div className="loading-screen" style={{ flexDirection: 'column', gap: 12, padding: 24 }}>
-        <p style={{ margin: 0, textAlign: 'center' }}>
-          Estamos preparando tu marca…
-        </p>
-        <p className="muted" style={{ margin: 0, textAlign: 'center', maxWidth: 420 }}>
-          {profileError
-            ? `Firestore: ${profileError}`
-            : 'Si acabás de registrarte, esperá un segundo o tocá reintentar.'}
-        </p>
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={retrying}
-          onClick={() => {
-            setRetrying(true);
-            void refreshProfile().finally(() => setRetrying(false));
-          }}
-        >
-          {retrying ? 'Reintentando…' : 'Reintentar'}
-        </button>
-        <Link to="/register" className="btn btn-secondary">
-          Completar registro
-        </Link>
-        <button type="button" className="btn btn-ghost" onClick={() => void signOutUser()}>
-          Cerrar sesión
-        </button>
-      </div>
-    );
+    return <MissingProfileRedirect onRetry={refreshProfile} profileError={profileError} />;
   }
 
   if (profile.pendingApproval) {
@@ -443,14 +444,23 @@ export function AuthGate() {
 
   // Si ya puede operar y vuelve de MP, el mensaje va a Plan y suscripción.
   const mpReturn = new URLSearchParams(location.search).get('mp');
+  let pendingMpCheckout = false;
+  try {
+    pendingMpCheckout = sessionStorage.getItem('controlmas.mpCheckoutPending') === '1';
+  } catch {
+    pendingMpCheckout = false;
+  }
   if (
-    (canWrite || brand?.billingExempt) &&
-    (mpReturn === 'return' ||
-      mpReturn === 'pending' ||
-      mpReturn === 'failure' ||
-      mpReturn === 'cancelled')
+    mpReturn === 'return' ||
+    mpReturn === 'pending' ||
+    mpReturn === 'failure' ||
+    mpReturn === 'cancelled' ||
+    pendingMpCheckout
   ) {
-    return <Navigate to={`/app/settings/billing?mp=${mpReturn}`} replace />;
+    if (canWrite || brand?.billingExempt) {
+      return <Navigate to="/app/settings/billing?mp=return" replace />;
+    }
+    return <Navigate to="/pago/retorno?mp=return" replace />;
   }
 
   const showTrialBanner =

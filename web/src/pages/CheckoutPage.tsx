@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, Navigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import {
@@ -8,6 +8,7 @@ import {
   isValidCuitCuil,
 } from '@advance-coat/shared';
 import { useAuth } from '../context/AuthContext';
+import { useBrand } from '../context/BrandContext';
 import {
   fetchPublicPlansConfig,
   formatSandboxCheckoutMessage,
@@ -60,6 +61,8 @@ function readCheckoutDraft(): CheckoutDraft | null {
 
 export function CheckoutPage() {
   const { user, profile, loading } = useAuth();
+  const { canWrite, loading: brandLoading } = useBrand();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const draft = useMemo(() => readCheckoutDraft(), []);
   const handledMpReturn = useRef(false);
@@ -97,6 +100,25 @@ export function CheckoutPage() {
     const next = parsePlan(searchParams.get('plan'));
     setPlanId(next);
   }, [searchParams]);
+
+  // Vuelta desde Mercado Pago (también el botón Atrás del navegador).
+  useEffect(() => {
+    const goReturn = () => {
+      try {
+        if (
+          sessionStorage.getItem('controlmas.mpCheckoutPending') ||
+          sessionStorage.getItem(CHECKOUT_LEAD_KEY)
+        ) {
+          navigate('/pago/retorno?mp=return', { replace: true });
+        }
+      } catch {
+        // ignore
+      }
+    };
+    goReturn();
+    window.addEventListener('pageshow', goReturn);
+    return () => window.removeEventListener('pageshow', goReturn);
+  }, [navigate]);
 
   // Vuelta desde Mercado Pago (sin cuenta creada todavía).
   useEffect(() => {
@@ -192,9 +214,9 @@ export function CheckoutPage() {
     return 'Resumen y pago';
   }, [step]);
 
-  if (loading) return <div className="loading-screen">Cargando…</div>;
-  // Ya tiene marca operativa / pendiente: el AuthGate maneja el cobro
-  if (user && profile?.brandId) return <Navigate to="/app" replace />;
+  if (loading || (user && brandLoading)) return <div className="loading-screen">Cargando…</div>;
+  // Solo si el plan ya está pago. Si no, no mandar al paywall de /app.
+  if (user && profile?.brandId && canWrite) return <Navigate to="/app" replace />;
 
   function selectPlan(next: PaidPlanId) {
     setPlanId(next);
