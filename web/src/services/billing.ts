@@ -175,9 +175,13 @@ export async function listPlatformSuperAdmins(): Promise<PlatformSuperAdmin[]> {
   return ((res.data as { admins?: PlatformSuperAdmin[] }).admins || []) as PlatformSuperAdmin[];
 }
 
-export async function promotePlatformSuperAdmin(email: string): Promise<void> {
+export async function promotePlatformSuperAdmin(input: {
+  email: string;
+  password: string;
+  name: string;
+}): Promise<void> {
   const fn = httpsCallable(billingFunctions(), 'promotePlatformSuperAdmin');
-  await fn({ email });
+  await fn(input);
 }
 
 export async function demotePlatformSuperAdmin(uid: string): Promise<void> {

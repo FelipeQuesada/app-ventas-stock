@@ -15,7 +15,9 @@ export function PlatformAdminsPage() {
   const canManage = isSuperAdminEmail(profile?.email);
   const [admins, setAdmins] = useState<PlatformSuperAdmin[]>([]);
   const [loading, setLoading] = useState(true);
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [saving, setSaving] = useState(false);
   const [actingUid, setActingUid] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -43,9 +45,11 @@ export function PlatformAdminsPage() {
     setError('');
     setInfoMsg('');
     try {
-      await promotePlatformSuperAdmin(email);
+      await promotePlatformSuperAdmin({ name, email, password });
       setInfoMsg(`${email.trim().toLowerCase()} ya puede entrar como super admin.`);
+      setName('');
       setEmail('');
+      setPassword('');
       await load();
     } catch (err) {
       setError(getCallableErrorMessage(err, 'No se pudo agregar el super admin'));
@@ -87,12 +91,22 @@ export function PlatformAdminsPage() {
 
       {canManage ? (
         <form className="card" style={{ marginBottom: 16 }} onSubmit={(e) => void handlePromote(e)}>
-          <h3 className="card-title">Agregar super admin</h3>
+          <h3 className="card-title">Crear super admin</h3>
           <p className="muted" style={{ marginTop: 0 }}>
-            La persona ya tiene que tener una cuenta. Poné su email y pasa a ver este panel.
+            Armá la cuenta vos: nombre, mail y contraseña. No hace falta que tenga una marca.
           </p>
           <div className="row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'end' }}>
-            <div className="field" style={{ margin: 0, minWidth: 240, flex: '1 1 240px' }}>
+            <div className="field" style={{ margin: 0, minWidth: 180, flex: '1 1 180px' }}>
+              <label htmlFor="superAdminName">Nombre</label>
+              <input
+                id="superAdminName"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Nombre"
+              />
+            </div>
+            <div className="field" style={{ margin: 0, minWidth: 220, flex: '1 1 220px' }}>
               <label htmlFor="superAdminEmail">Email</label>
               <input
                 id="superAdminEmail"
@@ -103,8 +117,21 @@ export function PlatformAdminsPage() {
                 placeholder="nombre@email.com"
               />
             </div>
+            <div className="field" style={{ margin: 0, minWidth: 180, flex: '1 1 180px' }}>
+              <label htmlFor="superAdminPassword">Contraseña</label>
+              <input
+                id="superAdminPassword"
+                type="password"
+                required
+                minLength={6}
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Mínimo 6 caracteres"
+              />
+            </div>
             <button type="submit" className="btn btn-primary" disabled={saving}>
-              {saving ? 'Agregando…' : 'Hacer super admin'}
+              {saving ? 'Creando…' : 'Crear super admin'}
             </button>
           </div>
         </form>

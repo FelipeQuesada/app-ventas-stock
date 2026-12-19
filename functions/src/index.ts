@@ -875,65 +875,58 @@ export const listPlatformSuperAdmins = onCall(
   }
 );
 
-/** Cuenta principal: convierte un usuario existente en super admin. */
+/** Cuenta principal: crea una cuenta nueva de super admin, sin marca. */
 export const promotePlatformSuperAdmin = onCall(
   { region: 'southamerica-east1' },
   async (request) => {
     const uid = requireAuthUid(request);
     await requireRootSuperAdmin(uid, request.auth?.token?.email as string | undefined);
-    const email = String((request.data as { email?: string } | undefined)?.email || '')
+    const dataIn = (request.data || {}) as { email?: string; password?: string; name?: string };
+    const email = String(dataIn.email || '')
       .trim()
       .toLowerCase();
+    const password = String(dataIn.password || '');
+    const name = String(dataIn.name || '').trim() || 'Super admin';
     if (!email.includes('@')) {
       throw new HttpsError('invalid-argument', 'Ingresá un email válido.');
     }
-    const db = getFirestore();
-    let target: FirebaseFirestore.DocumentSnapshot | undefined = (
-      await db.collection('users').where('email', '==', email).limit(1).get()
-    ).docs[0];
-    if (!target) {
-      try {
-        const authUser = await getAuth().getUserByEmail(email);
-        const userDoc = await db.collection('users').doc(authUser.uid).get();
-        if (userDoc.exists) target = userDoc;
-      } catch {
-        target = undefined;
-      }
+    if (password.length < 6) {
+      throw new HttpsError('invalid-argument', 'La contraseña debe tener al menos 6 caracteres.');
     }
-    if (!target?.exists) {
-      throw new HttpsError(
-        'not-found',
-        'No hay una cuenta con ese email. Primero tiene que registrarse o ser creado.'
-      );
-    }
-    const data = target.data() || {};
-    if (data.role === 'super_admin' || email === ROOT_SUPER_ADMIN_EMAIL) {
+    if (email === ROOT_SUPER_ADMIN_EMAIL) {
       throw new HttpsError('already-exists', 'Esa cuenta ya es super admin.');
     }
-    await target.ref.set(
-      {
-        role: 'super_admin',
-        brandId: null,
-        branchId: null,
-        active: true,
-        pendingApproval: false,
-        previousRole: data.role || 'employee',
-        previousBrandId: data.brandId ?? null,
-        previousBranchId: data.branchId ?? null,
-        promotedAt: FieldValue.serverTimestamp(),
-        promotedBy: uid,
-        updatedAt: FieldValue.serverTimestamp(),
-      },
-      { merge: true }
-    );
-    await syncUserClaims(target.id, {
-      ...data,
+    if (await authEmailExists(email)) {
+      throw new HttpsError('already-exists', 'Ese email ya tiene una cuenta. Usá otro mail.');
+    }
+
+    const created = await getAuth().createUser({
+      email,
+      password,
+      displayName: name,
+      emailVerified: true,
+    });
+    const profile = {
+      email,
+      name,
       role: 'super_admin',
       brandId: null,
+      branchId: null,
       active: true,
       pendingApproval: false,
-    });
-    return { ok: true, uid: target.id, email };
+      createdAsSuperAdmin: true,
+      createdAt: FieldValue.serverTimestamp(),
+      promotedAt: FieldValue.serverTimestamp(),
+      promotedBy: uid,
+    };
+    try {
+      await getFirestore().collection('users').doc(created.uid).set(profile);
+      await syncUserClaims(created.uid, profile);
+    } catch (err) {
+      await getAuth().deleteUser(created.uid).catch(() => undefined);
+      throw err;
+    }
+    return { ok: true, uid: created.uid, email };
   }
 );
 
@@ -961,6 +954,11 @@ export const demotePlatformSuperAdmin = onCall(
     }
     if (data.role !== 'super_admin') {
       throw new HttpsError('failed-precondition', 'Esa cuenta no es super admin.');
+    }
+    if (data.createdAsSuperAdmin === true) {
+      await getAuth().deleteUser(targetUid);
+      await ref.delete();
+      return { ok: true };
     }
     const restoredRole = String(data.previousRole || 'employee');
     const restoredBrandId =
