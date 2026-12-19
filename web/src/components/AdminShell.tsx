@@ -23,7 +23,7 @@ const ADMIN_NAV = [
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const { profile } = useAuth();
-  const { brand, exitBrand } = useBrand();
+  const { brand, branches, activeBranchId, setBranch, exitBrand } = useBrand();
   const navigate = useNavigate();
 
   async function handleLogout() {
@@ -76,8 +76,38 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
       <div className="admin-main">
         <header className="admin-topbar">
-          <h1>Panel de administración</h1>
-          <span className="admin-badge">Solo web · Acceso restringido</span>
+          <div>
+            <h1>Panel de administración</h1>
+            <span className="admin-badge">Solo dueño y admin</span>
+          </div>
+          {branches.length > 0 ? (
+            <div className="admin-branch-scope" role="group" aria-label="Sucursal en vista">
+              <span className="admin-branch-scope-label">
+                <Store size={14} /> Vista
+              </span>
+              <div className="admin-branch-chips">
+                {branches.length > 1 ? (
+                  <button
+                    type="button"
+                    className={`admin-branch-chip${!activeBranchId ? ' is-active' : ''}`}
+                    onClick={() => setBranch(null)}
+                  >
+                    Todas
+                  </button>
+                ) : null}
+                {branches.map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    className={`admin-branch-chip${activeBranchId === b.id ? ' is-active' : ''}`}
+                    onClick={() => setBranch(b.id)}
+                  >
+                    {b.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </header>
         <main className="admin-content">{children}</main>
       </div>
