@@ -3,6 +3,13 @@
 /** Marca legacy migrada (Advance Coat) */
 export const DEFAULT_BRAND_ID = 'advance-coat';
 
+/**
+ * Usuario público del bot de Telegram (creado en @BotFather).
+ * Ej: 'ControlMasAvisosBot' → la gente lo busca como @ControlMasAvisosBot.
+ * Vacío = todavía no publicado en la UI; conviene completarlo.
+ */
+export const TELEGRAM_BOT_USERNAME = 'ControlMasBot';
+
 /** Super admin de la plataforma (gestiona todas las marcas) */
 export const SUPER_ADMIN_EMAIL = 'felimq09@gmail.com';
 

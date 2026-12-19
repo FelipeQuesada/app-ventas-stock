@@ -461,7 +461,6 @@ export function LandingPage() {
             <a href="#como">Cómo funciona</a>
             <a href="#planes">Planes</a>
             <a href="#faq">Preguntas</a>
-            <Link to="/presentacion">Presentación</Link>
           </div>
           <div className="lp-nav-actions">
             <Link to="/login" className="lp-nav-login">
@@ -893,7 +892,6 @@ export function LandingPage() {
             Ventas y stock para comercios.
           </div>
           <div className="lp-foot-links">
-            <Link to="/presentacion">Presentación</Link>
             <Link to="/legal/contacto">Contacto</Link>
             <Link to="/legal/terminos">Términos y condiciones</Link>
             <Link to="/legal/privacidad">Privacidad de los datos</Link>
@@ -923,62 +921,47 @@ const FEATURE_CARDS = [
     icon: BarChart3,
     title: 'Dashboard en tiempo real',
     text: 'Ventas del día, tickets, caja y stock bajo en una sola pantalla.',
-    tip: 'Métricas del día al instante',
   },
   {
     icon: Users,
     title: 'Roles de empleado y admin',
     text: 'Cada uno ve lo que necesita. El admin controla precios, stock y reportes.',
-    tip: 'Permisos claros por rol',
   },
   {
     icon: Bell,
     title: 'Avisos por Telegram',
     text: 'Notificaciones de ventas, cierres de caja y retiros importantes.',
-    tip: 'Alertas donde ya estás',
   },
   {
     icon: Warehouse,
     title: 'Depósito y central',
     text: 'Varias ubicaciones y pases de mercadería entre depósito y punto de venta.',
-    tip: 'Stock en más de un lugar',
   },
   {
     icon: FileText,
     title: 'Reportes en PDF',
     text: 'Exportá ventas, movimientos y cierres para tu contador o archivo.',
-    tip: 'Exportá en un toque',
   },
   {
     icon: Smartphone,
     title: 'Web y celular',
     text: 'Desde el navegador o la app móvil, con los mismos datos sincronizados.',
-    tip: 'Misma info en todos lados',
   },
 ] as const;
 
 function FeatureCards() {
-  const [active, setActive] = useState<string | null>(null);
-
   return (
     <div className="lp-grid">
       {FEATURE_CARDS.map((card) => {
         const Icon = card.icon;
-        const isOn = active === card.title;
         return (
-          <button
-            key={card.title}
-            type="button"
-            className={`lp-feat lp-reveal lp-feat-btn ${isOn ? 'is-on' : ''}`}
-            onClick={() => setActive(isOn ? null : card.title)}
-          >
+          <article key={card.title} className="lp-feat lp-reveal">
             <div className="ic">
               <Icon size={22} />
             </div>
             <h5>{card.title}</h5>
             <p>{card.text}</p>
-            <span className="lp-feat-tip">{isOn ? card.tip : 'Tocá para ver un tip'}</span>
-          </button>
+          </article>
         );
       })}
     </div>

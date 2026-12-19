@@ -3,7 +3,7 @@ import { LandingLogo } from '../components/landing/LandingLogo';
 import '../styles/landing.css';
 
 const CONTACT_WHATSAPP = '5491157715316';
-const CONTACT_EMAIL = 'hola@controlmas.com.ar';
+const CONTACT_EMAIL = 'controlmasempresa@gmail.com';
 
 type LegalSlug = 'contacto' | 'terminos' | 'privacidad' | 'cookies';
 

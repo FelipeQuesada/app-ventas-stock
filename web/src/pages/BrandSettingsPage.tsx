@@ -5,6 +5,8 @@ import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import {
   DEFAULT_BRAND_ID,
   PLAN_DEFINITIONS,
+  TELEGRAM_BOT_USERNAME,
+  isSuperAdminRole,
 } from '@advance-coat/shared';
 import { useAuth } from '../context/AuthContext';
 import { useBrand } from '../context/BrandContext';
@@ -30,8 +32,9 @@ function normalizeHexColor(value: string): string | null {
 }
 
 export function BrandSettingsPage() {
-  const { user, emailVerified, refreshUser } = useAuth();
+  const { user, profile, emailVerified, refreshUser } = useAuth();
   const { brand, isBrandAdmin, limits, refreshBrand } = useBrand();
+  const isSuperAdmin = isSuperAdminRole(profile?.role);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
@@ -215,7 +218,7 @@ export function BrandSettingsPage() {
 
   return (
     <div style={{ maxWidth: 560 }}>
-      {!emailVerified ? (
+      {!emailVerified && !isSuperAdmin ? (
         <div className="card" style={{ marginBottom: 20 }}>
           <h3 className="card-title">Confirmá tu correo</h3>
           <p className="muted" style={{ marginBottom: 12 }}>
@@ -398,17 +401,64 @@ export function BrandSettingsPage() {
 
       {canConfigureTelegram ? (
         <div className="card" style={{ marginBottom: 20 }}>
-          <h3 className="card-title">Telegram</h3>
+          <h3 className="card-title">Avisos por Telegram</h3>
           {isAdvance ? (
             <p className="muted" style={{ marginTop: 0 }}>
-              Advance usa el bot y el grupo global que configuramos nosotros (secretos de Cloud
-              Functions). Acá solo podés pausar o reactivar los avisos de esta marca.
+              Advance ya tiene el grupo conectado por nosotros. Acá solo podés pausar o reactivar
+              los avisos de ventas y cierres de caja.
             </p>
           ) : (
-            <p className="muted" style={{ marginTop: 0 }}>
-              Creá un grupo, sumá al bot de Control+, y pegá el <strong>chat ID</strong> del grupo.
-              Si preferís, lo configuramos nosotros en el plan Empresa.
-            </p>
+            <>
+              <p style={{ marginTop: 0 }}>
+                Control+ puede mandar un mensajito a un <strong>grupo de Telegram</strong> de tu
+                negocio cada vez que hay una venta o un cierre de caja. Así el dueño o el equipo se
+                enteran sin abrir la app.
+              </p>
+              <p className="muted">
+                No hace falta saber de tecnología: seguí estos pasos una sola vez.
+              </p>
+              <ol className="telegram-steps">
+                <li>
+                  En el celular, abrí <strong>Telegram</strong> y creá un grupo nuevo (por ejemplo
+                  “Avisos del local”). Sumá a las personas que quieras que vean los avisos.
+                </li>
+                <li>
+                  Dentro del grupo, tocá el nombre del grupo → <strong>Agregar miembros</strong> y
+                  buscá{' '}
+                  {TELEGRAM_BOT_USERNAME ? (
+                    <>
+                      <strong>@{TELEGRAM_BOT_USERNAME}</strong> (el bot de avisos de Control+)
+                    </>
+                  ) : (
+                    <>
+                      el bot de avisos de Control+ (si no sabés el nombre exacto, escribinos a{' '}
+                      <a href="mailto:controlmasempresa@gmail.com">controlmasempresa@gmail.com</a>)
+                    </>
+                  )}
+                  . Sumalo al grupo.
+                </li>
+                <li>
+                  Para obtener el <strong>número del grupo</strong> (chat ID): sumá también un bot
+                  auxiliar tipo <strong>@userinfobot</strong> o <strong>@RawDataBot</strong> al
+                  mismo grupo; te responde un número que empieza con <code>-100</code>. Ese es el
+                  que necesitás. Después podés sacar el bot auxiliar.
+                </li>
+                <li>
+                  Pegá ese número acá abajo, dejá tildado “Enviar avisos” y tocá{' '}
+                  <strong>Guardar</strong>. Listo: los próximos avisos van a ese grupo.
+                </li>
+              </ol>
+              {limits.telegramAssisted ? (
+                <p className="caja-hint">
+                  En plan Empresa también lo podemos configurar nosotros: mandanos el link o el
+                  nombre del grupo por WhatsApp / mail.
+                </p>
+              ) : (
+                <p className="caja-hint">
+                  Si te trabás, escribinos y te ayudamos a conectarlo.
+                </p>
+              )}
+            </>
           )}
           <label
             style={{
@@ -424,18 +474,24 @@ export function BrandSettingsPage() {
               disabled={saving}
               onChange={(e) => setTelegramEnabled(e.target.checked)}
             />
-            <span>Enviar avisos de cierre / ventas</span>
+            <span>Enviar avisos de ventas y cierres de caja</span>
           </label>
           {!isAdvance ? (
             <div className="field" style={{ marginTop: 12 }}>
-              <label htmlFor="telegramChatId">Chat ID del grupo</label>
+              <label htmlFor="telegramChatId">Número del grupo (chat ID)</label>
               <input
                 id="telegramChatId"
                 value={telegramChatId}
                 onChange={(e) => setTelegramChatId(e.target.value)}
-                placeholder="-100…"
+                placeholder="Ej: -1001234567890"
                 disabled={saving}
+                inputMode="text"
+                autoComplete="off"
               />
+              <p className="caja-hint">
+                Es el código interno del grupo, no el nombre. Si no lo tenés, pedinoslo y lo
+                buscamos juntos.
+              </p>
             </div>
           ) : null}
           <button
@@ -450,9 +506,10 @@ export function BrandSettingsPage() {
         </div>
       ) : (
         <div className="card" style={{ marginBottom: 20 }}>
-          <h3 className="card-title">Telegram</h3>
+          <h3 className="card-title">Avisos por Telegram</h3>
           <p className="muted" style={{ marginTop: 0 }}>
-            Los avisos al grupo están en Pro y Empresa. En Inicio no se conecta el bot.
+            En Pro y Empresa podés recibir avisos de ventas y cierres en un grupo de Telegram.
+            En el plan Inicio esta conexión no está incluida.
           </p>
         </div>
       )}

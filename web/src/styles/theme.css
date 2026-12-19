@@ -3541,6 +3541,30 @@ table.data-table tr.caja-row-retiro:hover td {
   margin-bottom: 6px;
 }
 
+.telegram-steps {
+  margin: 12px 0 0;
+  padding-left: 1.25rem;
+  color: var(--text);
+  line-height: 1.55;
+  font-size: 0.95rem;
+}
+
+.telegram-steps li {
+  margin-bottom: 10px;
+}
+
+.telegram-steps li::marker {
+  font-weight: 700;
+  color: var(--accent, #2563eb);
+}
+
+.telegram-steps code {
+  font-size: 0.9em;
+  background: rgba(15, 23, 42, 0.06);
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
 .caja-hint {
   margin: 0 0 8px;
   font-size: 12px;

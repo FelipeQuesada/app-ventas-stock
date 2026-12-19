@@ -264,7 +264,6 @@ export function PresentationPage() {
           </div>
           <div className="lp-foot-links">
             <Link to="/">Inicio</Link>
-            <Link to="/presentacion">Presentación</Link>
             <a href={PDF_HREF} download>
               Descargar PDF
             </a>

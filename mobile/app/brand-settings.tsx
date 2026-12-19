@@ -14,6 +14,7 @@ import {
   DEFAULT_BRAND_ID,
   PLAN_DEFINITIONS,
   STANDARD_PAYMENT_METHODS,
+  TELEGRAM_BOT_USERNAME,
   getPaymentMethodsForBrand,
   slugifyPaymentMethodId,
   type PaymentMethodOption,
@@ -32,12 +33,25 @@ import {
 import { showAlert } from '@/utils/alert';
 import { colors, radius, spacing, typography } from '@/constants/theme';
 
+const COLOR_PRESETS = ['#2E6B8E', '#1E293B', '#0F766E', '#B45309', '#BE123C', '#7C3AED'] as const;
+
+function normalizeHexColor(value: string): string | null {
+  const raw = value.trim();
+  if (/^#[0-9A-Fa-f]{6}$/.test(raw)) return raw.toUpperCase();
+  if (/^#[0-9A-Fa-f]{3}$/.test(raw)) {
+    return `#${raw[1]}${raw[1]}${raw[2]}${raw[2]}${raw[3]}${raw[3]}`.toUpperCase();
+  }
+  return null;
+}
+
 export default function BrandSettingsScreen() {
   const { user } = useAuth();
   const { brand, isBrandAdmin, limits, refreshBrand } = useBrand();
   const [name, setName] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
   const [phone, setPhone] = useState('');
+  const [primaryColor, setPrimaryColor] = useState('#1E293B');
+  const [secondaryColor, setSecondaryColor] = useState('#94A3B8');
   const [inviteCode, setInviteCode] = useState('');
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethodOption[]>([]);
   const [newPaymentLabel, setNewPaymentLabel] = useState('');
@@ -51,6 +65,12 @@ export default function BrandSettingsScreen() {
     setName(brand.name ?? '');
     setWhatsapp(brand.whatsapp ?? brand.phone ?? '');
     setPhone(brand.phone ?? '');
+    setPrimaryColor(
+      brand.primaryColor || (brand.id === DEFAULT_BRAND_ID ? '#2E6B8E' : '#1E293B')
+    );
+    setSecondaryColor(
+      brand.secondaryColor || (brand.id === DEFAULT_BRAND_ID ? '#84B1CE' : '#94A3B8')
+    );
     setInviteCode(brand.inviteCode ?? '');
     setPaymentMethods(
       getPaymentMethodsForBrand({
@@ -67,6 +87,8 @@ export default function BrandSettingsScreen() {
     brand?.name,
     brand?.whatsapp,
     brand?.phone,
+    brand?.primaryColor,
+    brand?.secondaryColor,
     brand?.inviteCode,
     brand?.paymentMethodIds,
     brand?.paymentMethods,
@@ -133,12 +155,20 @@ export default function BrandSettingsScreen() {
       showAlert('Error', 'El nombre de la marca es obligatorio');
       return;
     }
+    const primary = normalizeHexColor(primaryColor);
+    const secondary = normalizeHexColor(secondaryColor);
+    if (!primary || !secondary) {
+      showAlert('Error', 'Elegí dos colores válidos (formato #RRGGBB)');
+      return;
+    }
     setSaving(true);
     try {
       await updateBrand(brand.id, {
         name: name.trim(),
         whatsapp: whatsapp.trim() || null,
         phone: phone.trim() || null,
+        primaryColor: primary,
+        secondaryColor: secondary,
       });
       await refreshBrand();
       showAlert('Listo', 'Marca actualizada');
@@ -237,6 +267,70 @@ export default function BrandSettingsScreen() {
             placeholder="Si es distinto al WhatsApp"
             keyboardType="phone-pad"
           />
+
+          <Text style={styles.sectionLabel}>Colores del presupuesto</Text>
+          <Text style={styles.hint}>
+            Se usan en el encabezado, tabla y pie del PDF. Formato #RRGGBB.
+          </Text>
+          <View style={styles.colorPreviewRow}>
+            <View
+              style={[
+                styles.colorPreviewHalf,
+                { backgroundColor: normalizeHexColor(primaryColor) || '#1E293B' },
+              ]}
+            />
+            <View
+              style={[
+                styles.colorPreviewHalf,
+                { backgroundColor: normalizeHexColor(secondaryColor) || '#94A3B8' },
+              ]}
+            />
+          </View>
+          <Input
+            label="Color principal"
+            value={primaryColor}
+            onChangeText={setPrimaryColor}
+            placeholder="#1E293B"
+            autoCapitalize="characters"
+            autoCorrect={false}
+          />
+          <View style={styles.presetRow}>
+            {COLOR_PRESETS.map((hex) => (
+              <Pressable
+                key={`p-${hex}`}
+                onPress={() => setPrimaryColor(hex)}
+                style={[
+                  styles.presetSwatch,
+                  { backgroundColor: hex },
+                  normalizeHexColor(primaryColor) === hex ? styles.presetSwatchActive : null,
+                ]}
+                accessibilityLabel={`Principal ${hex}`}
+              />
+            ))}
+          </View>
+          <Input
+            label="Color secundario"
+            value={secondaryColor}
+            onChangeText={setSecondaryColor}
+            placeholder="#94A3B8"
+            autoCapitalize="characters"
+            autoCorrect={false}
+          />
+          <View style={styles.presetRow}>
+            {COLOR_PRESETS.map((hex) => (
+              <Pressable
+                key={`s-${hex}`}
+                onPress={() => setSecondaryColor(hex)}
+                style={[
+                  styles.presetSwatch,
+                  { backgroundColor: hex },
+                  normalizeHexColor(secondaryColor) === hex ? styles.presetSwatchActive : null,
+                ]}
+                accessibilityLabel={`Secundario ${hex}`}
+              />
+            ))}
+          </View>
+
           <Button title="Guardar marca" onPress={() => void handleSaveBrand()} loading={saving} />
         </Card>
 
@@ -304,14 +398,38 @@ export default function BrandSettingsScreen() {
 
         {canConfigureTelegram ? (
           <Card style={styles.card}>
-            <Text style={styles.title}>Telegram</Text>
-            <Text style={styles.hint}>
-              {isAdvance
-                ? 'Advance usa el bot global. Acá solo pausás o reactivás avisos.'
-                : 'Pegá el chat ID del grupo donde está el bot de Control+.'}
-            </Text>
+            <Text style={styles.title}>Avisos por Telegram</Text>
+            {isAdvance ? (
+              <Text style={styles.hint}>
+                Advance ya tiene el grupo conectado. Acá solo pausás o reactivás avisos de ventas y
+                cierres.
+              </Text>
+            ) : (
+              <>
+                <Text style={styles.body}>
+                  Control+ puede mandar un mensaje a un grupo de Telegram de tu negocio cuando hay
+                  una venta o un cierre de caja.
+                </Text>
+                <Text style={styles.hint}>Seguí estos pasos una sola vez:</Text>
+                <Text style={styles.step}>
+                  1. Creá un grupo en Telegram (ej. “Avisos del local”) y sumá a tu equipo.
+                </Text>
+                <Text style={styles.step}>
+                  {TELEGRAM_BOT_USERNAME
+                    ? `2. Agregá al grupo el bot @${TELEGRAM_BOT_USERNAME} (avisos de Control+).`
+                    : '2. Agregá al grupo el bot de avisos de Control+ (si no sabés el @, escribinos a controlmasempresa@gmail.com).'}
+                </Text>
+                <Text style={styles.step}>
+                  3. Para el número del grupo: sumá @userinfobot o @RawDataBot un momento; te pasa
+                  un ID tipo -100…. Después lo podés sacar.
+                </Text>
+                <Text style={styles.step}>
+                  4. Pegalo abajo, dejá avisos activos y guardá.
+                </Text>
+              </>
+            )}
             <View style={styles.checkRow}>
-              <Text style={styles.checkLabel}>Enviar avisos</Text>
+              <Text style={styles.checkLabel}>Enviar avisos de ventas y cierres</Text>
               <Switch
                 value={telegramEnabled}
                 disabled={saving}
@@ -320,10 +438,10 @@ export default function BrandSettingsScreen() {
             </View>
             {!isAdvance ? (
               <Input
-                label="Chat ID del grupo"
+                label="Número del grupo (chat ID)"
                 value={telegramChatId}
                 onChangeText={setTelegramChatId}
-                placeholder="-100…"
+                placeholder="Ej: -1001234567890"
               />
             ) : null}
             <Button
@@ -334,8 +452,11 @@ export default function BrandSettingsScreen() {
           </Card>
         ) : (
           <Card style={styles.card}>
-            <Text style={styles.title}>Telegram</Text>
-            <Text style={styles.hint}>Los avisos al grupo están en Pro y Empresa.</Text>
+            <Text style={styles.title}>Avisos por Telegram</Text>
+            <Text style={styles.hint}>
+              En Pro y Empresa podés recibir avisos en un grupo de Telegram. En Inicio no está
+              incluido.
+            </Text>
           </Card>
         )}
 
@@ -380,6 +501,40 @@ const styles = StyleSheet.create({
   },
   meta: { ...typography.caption, color: colors.textSecondary },
   hint: { ...typography.caption, color: colors.textSecondary },
+  body: { ...typography.body, color: colors.text, marginBottom: 4 },
+  step: { ...typography.caption, color: colors.text, lineHeight: 20, marginBottom: 4 },
+  sectionLabel: {
+    ...typography.body,
+    fontFamily: 'Inter_600SemiBold',
+    color: colors.text,
+    marginTop: spacing.sm,
+  },
+  colorPreviewRow: {
+    flexDirection: 'row',
+    height: 36,
+    borderRadius: radius.md,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginTop: 4,
+  },
+  colorPreviewHalf: { flex: 1 },
+  presetRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: spacing.sm,
+  },
+  presetSwatch: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  presetSwatchActive: {
+    borderColor: colors.text,
+  },
   checkRow: {
     flexDirection: 'row',
     alignItems: 'center',
