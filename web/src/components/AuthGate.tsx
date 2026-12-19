@@ -389,6 +389,16 @@ export function AuthGate() {
   }
 
   if (isSuperAdminRole(profile.role) && !brand) {
+    // Evitar rebote a /platform mientras enterBrand termina de cargar.
+    let enteringBrand = false;
+    try {
+      enteringBrand = Boolean(sessionStorage.getItem('controlplus.activeBrandId'));
+    } catch {
+      enteringBrand = false;
+    }
+    if (brandLoading || enteringBrand) {
+      return <div className="loading-screen">Abriendo marca…</div>;
+    }
     return <Navigate to="/platform" replace />;
   }
 

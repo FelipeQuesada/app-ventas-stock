@@ -153,8 +153,13 @@ export function PlatformBrandsPage() {
   }
 
   async function handleEnter(brandId: string) {
-    await enterBrand(brandId);
-    navigate('/app');
+    setError('');
+    try {
+      await enterBrand(brandId);
+      navigate('/app');
+    } catch (err) {
+      setError(getCallableErrorMessage(err, 'No se pudo entrar a esa marca'));
+    }
   }
 
   async function handleSavePrices() {

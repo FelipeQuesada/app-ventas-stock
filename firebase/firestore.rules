@@ -279,16 +279,18 @@ service cloud.firestore {
       allow create: if isAuthenticated()
         && request.resource.data.brandId is string
         && (
-          (isBrandAdmin() && request.resource.data.brandId == userBrandId())
+          isSuperAdmin()
+          || (isBrandAdmin() && request.resource.data.brandId == userBrandId())
           || (
             exists(/databases/$(database)/documents/brands/$(request.resource.data.brandId))
             && get(/databases/$(database)/documents/brands/$(request.resource.data.brandId)).data.ownerUid
               == request.auth.uid
           )
         );
-      allow update: if isBrandAdmin()
-        && resource.data.brandId == userBrandId()
-        && request.resource.data.brandId == resource.data.brandId;
+      allow update: if isSuperAdmin()
+        || (isBrandAdmin()
+          && resource.data.brandId == userBrandId()
+          && request.resource.data.brandId == resource.data.brandId);
       allow delete: if isSuperAdmin()
         || (isBrandAdmin() && resource.data.brandId == userBrandId()
             && resource.data.isDefault != true);

@@ -226,6 +226,52 @@ export function BrandProvider({ children }: { children: React.ReactNode }) {
   const enterBrand = useCallback(async (brandId: string) => {
     writeStoredBrandId(brandId);
     setOverrideBrandId(brandId);
+    setLoading(true);
+    setError(null);
+    try {
+      const b = await getBrand(brandId);
+      if (!b) {
+        writeStoredBrandId(null);
+        setOverrideBrandId(null);
+        setBrand(null);
+        setBranches([]);
+        setActiveBrandId(null);
+        setActiveBrandMeta(null);
+        setActiveBranchId(null);
+        throw new Error('No se encontró la marca');
+      }
+      setBrand(b);
+      setActiveBrandId(b.id);
+      setActiveBrandMeta({
+        id: b.id,
+        name: b.name,
+        whatsapp: b.whatsapp,
+        phone: b.phone,
+        logoUrl: b.logoUrl,
+        email: b.email,
+      });
+      const defaultBranch = await ensureDefaultBranch(b.id);
+      let list = await listBranches(b.id);
+      if (list.length === 0) list = [defaultBranch];
+      setBranches(list);
+      const nextBranch = list.find((x) => x.isDefault)?.id || list[0]?.id || null;
+      setActiveBranchIdState(nextBranch);
+      setActiveBranchId(nextBranch);
+      invalidateProductsCache();
+    } catch (err) {
+      writeStoredBrandId(null);
+      setOverrideBrandId(null);
+      setBrand(null);
+      setBranches([]);
+      setActiveBrandId(null);
+      setActiveBrandMeta(null);
+      setActiveBranchId(null);
+      const message = err instanceof Error ? err.message : 'No se pudo abrir la marca';
+      setError(message);
+      throw err instanceof Error ? err : new Error(message);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   const exitBrand = useCallback(() => {
