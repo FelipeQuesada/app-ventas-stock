@@ -32,6 +32,8 @@ import { AdminBranchesPage } from './pages/admin/AdminBranchesPage';
 import { AdminInvoicesPage } from './pages/admin/AdminInvoicesPage';
 import { AdminPaymentsPage } from './pages/admin/AdminPaymentsPage';
 import { PlatformBrandsPage } from './pages/platform/PlatformBrandsPage';
+import { PlatformStatsPage } from './pages/platform/PlatformStatsPage';
+import { PlatformClientsPage } from './pages/platform/PlatformClientsPage';
 import { BrandSettingsPage } from './pages/BrandSettingsPage';
 import { BillingPage } from './pages/BillingPage';
 import { PresupuestoPage } from './pages/PresupuestoPage';
@@ -59,6 +61,8 @@ export default function App() {
 
               <Route element={<PlatformGate />}>
                 <Route path="/platform" element={<PlatformBrandsPage />} />
+                <Route path="/platform/stats" element={<PlatformStatsPage />} />
+                <Route path="/platform/clients" element={<PlatformClientsPage />} />
               </Route>
 
               <Route element={<AdminGate />}>

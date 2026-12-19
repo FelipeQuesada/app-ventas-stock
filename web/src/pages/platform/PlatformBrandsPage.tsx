@@ -13,6 +13,7 @@ import { useBrand } from '../../context/BrandContext';
 import { useNavigate } from 'react-router-dom';
 import { PlatformPillSelect } from '../../components/PlatformPillSelect';
 import {
+  adminCreateBrand,
   adminDeleteBrand,
   adminSetBrandBilling,
   fetchPublicPlansConfig,
@@ -52,6 +53,15 @@ export function PlatformBrandsPage() {
   const [pricePro, setPricePro] = useState(PLAN_CATALOG_PRICES_ARS.pro);
   const [priceEnterprise, setPriceEnterprise] = useState(PLAN_CATALOG_PRICES_ARS.enterprise);
   const [savingPrices, setSavingPrices] = useState(false);
+  const [showCreate, setShowCreate] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [newBrandName, setNewBrandName] = useState('');
+  const [newOwnerName, setNewOwnerName] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [newPhone, setNewPhone] = useState('');
+  const [newPlanId, setNewPlanId] = useState<PlanId>('starter');
+  const [newExempt, setNewExempt] = useState(false);
 
   const stats = useMemo(() => {
     const total = brands.length;
@@ -159,6 +169,39 @@ export function PlatformBrandsPage() {
       setError(getCallableErrorMessage(err, 'No se pudieron guardar los precios'));
     } finally {
       setSavingPrices(false);
+    }
+  }
+
+  async function handleCreate(e: React.FormEvent) {
+    e.preventDefault();
+    setCreating(true);
+    setError('');
+    setInfoMsg('');
+    try {
+      const created = await adminCreateBrand({
+        brandName: newBrandName.trim(),
+        ownerName: newOwnerName.trim(),
+        email: newEmail.trim().toLowerCase(),
+        password: newPassword,
+        phone: newPhone.trim() || undefined,
+        planId: newPlanId,
+        billingExempt: newExempt || newPlanId === 'custom',
+        status: newExempt || newPlanId === 'custom' ? 'active' : undefined,
+      });
+      setInfoMsg(`Marca creada: ${created.slug} · ${created.email}`);
+      setShowCreate(false);
+      setNewBrandName('');
+      setNewOwnerName('');
+      setNewEmail('');
+      setNewPassword('');
+      setNewPhone('');
+      setNewPlanId('starter');
+      setNewExempt(false);
+      await load();
+    } catch (err) {
+      setError(getCallableErrorMessage(err, 'No se pudo crear la marca'));
+    } finally {
+      setCreating(false);
     }
   }
 
@@ -278,7 +321,102 @@ export function PlatformBrandsPage() {
         <button type="button" className="btn btn-ghost" onClick={() => void load()}>
           Recargar
         </button>
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() => setShowCreate((v) => !v)}
+        >
+          {showCreate ? 'Cerrar formulario' : 'Nueva marca'}
+        </button>
       </div>
+
+      {showCreate ? (
+        <form className="card" style={{ marginBottom: 16 }} onSubmit={(e) => void handleCreate(e)}>
+          <h3 className="card-title">Crear marca</h3>
+          <p className="muted" style={{ marginTop: 0 }}>
+            Crea la marca, el dueño y la sucursal principal. El dueño puede iniciar sesión con ese
+            email.
+          </p>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+              gap: 12,
+            }}
+          >
+            <div className="field" style={{ margin: 0 }}>
+              <label htmlFor="newBrandName">Marca</label>
+              <input
+                id="newBrandName"
+                required
+                value={newBrandName}
+                onChange={(e) => setNewBrandName(e.target.value)}
+              />
+            </div>
+            <div className="field" style={{ margin: 0 }}>
+              <label htmlFor="newOwnerName">Dueño</label>
+              <input
+                id="newOwnerName"
+                required
+                value={newOwnerName}
+                onChange={(e) => setNewOwnerName(e.target.value)}
+              />
+            </div>
+            <div className="field" style={{ margin: 0 }}>
+              <label htmlFor="newEmail">Email</label>
+              <input
+                id="newEmail"
+                type="email"
+                required
+                value={newEmail}
+                onChange={(e) => setNewEmail(e.target.value)}
+              />
+            </div>
+            <div className="field" style={{ margin: 0 }}>
+              <label htmlFor="newPassword">Contraseña</label>
+              <input
+                id="newPassword"
+                type="text"
+                required
+                minLength={6}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+              />
+            </div>
+            <div className="field" style={{ margin: 0 }}>
+              <label htmlFor="newPhone">Teléfono</label>
+              <input id="newPhone" value={newPhone} onChange={(e) => setNewPhone(e.target.value)} />
+            </div>
+            <div className="field" style={{ margin: 0 }}>
+              <label htmlFor="newPlanId">Plan</label>
+              <select
+                id="newPlanId"
+                value={newPlanId}
+                onChange={(e) => setNewPlanId(e.target.value as PlanId)}
+              >
+                {PLAN_OPTIONS.map((p) => (
+                  <option key={p.value} value={p.value}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <label className="muted" style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 12 }}>
+            <input
+              type="checkbox"
+              checked={newExempt}
+              onChange={(e) => setNewExempt(e.target.checked)}
+            />
+            Acceso personalizado (sin cobro Mercado Pago)
+          </label>
+          <div style={{ marginTop: 14 }}>
+            <button type="submit" className="btn btn-primary" disabled={creating}>
+              {creating ? 'Creando…' : 'Crear marca'}
+            </button>
+          </div>
+        </form>
+      ) : null}
 
       {infoMsg ? <p className="muted">{infoMsg}</p> : null}
       {error ? <p className="error-text">{error}</p> : null}

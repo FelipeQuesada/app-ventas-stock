@@ -182,6 +182,43 @@ export async function adminDeleteBrand(brandId: string): Promise<{ deletedUsers:
   return res.data as { deletedUsers: number };
 }
 
+export async function adminCreateBrand(input: {
+  brandName: string;
+  ownerName: string;
+  email: string;
+  password: string;
+  phone?: string;
+  planId?: PlanId | string;
+  status?: string;
+  billingExempt?: boolean;
+}): Promise<{ brandId: string; ownerUid: string; email: string; slug: string }> {
+  const fn = httpsCallable(billingFunctions(), 'adminCreateBrand');
+  const res = await fn(input);
+  return res.data as { brandId: string; ownerUid: string; email: string; slug: string };
+}
+
+export type PlatformCheckoutLead = {
+  id: string;
+  email: string;
+  ownerName: string;
+  brandName: string;
+  planId: string;
+  phone: string | null;
+  cuit: string | null;
+  status: string;
+  brandId: string | null;
+  createdAt: string | null;
+  abandonedAt: string | null;
+  convertedAt: string | null;
+  updatedAt: string | null;
+};
+
+export async function listPlatformCheckoutLeads(): Promise<PlatformCheckoutLead[]> {
+  const fn = httpsCallable(billingFunctions(), 'listPlatformCheckoutLeads');
+  const res = await fn({});
+  return ((res.data as { leads?: PlatformCheckoutLead[] })?.leads || []) as PlatformCheckoutLead[];
+}
+
 export async function listBrandSubscriptionPayments(
   brandId: string
 ): Promise<BrandSubscriptionPayment[]> {

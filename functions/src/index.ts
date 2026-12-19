@@ -17,6 +17,7 @@ import {
   applyApprovedSubscriptionPayment,
   markBrandReadOnlyIfExpired,
   toDate,
+  buildTrialFields,
 } from './billing';
 import {
   amountsMatch,
@@ -36,6 +37,7 @@ import {
   encryptLeadPassword,
   fulfillCheckoutLead,
   leadExternalReference,
+  slugifyBrandName,
 } from './checkoutLeads';
 import { normalizePlanId, planDisplayName } from './sharedPlans';
 
@@ -1513,6 +1515,194 @@ export const adminSetBrandBilling = onCall(
     }
     await getFirestore().collection('brands').doc(brandId).update(patch);
     return { ok: true };
+  }
+);
+
+/**
+ * Superadmin: crea una marca nueva con dueño (Auth + perfil).
+ */
+export const adminCreateBrand = onCall(
+  { region: 'southamerica-east1' },
+  async (request) => {
+    const uid = requireAuthUid(request);
+    await requireSuperAdmin(uid, request.auth?.token?.email as string | undefined);
+    const data = (request.data || {}) as {
+      brandName?: string;
+      ownerName?: string;
+      email?: string;
+      password?: string;
+      phone?: string;
+      planId?: string;
+      status?: string;
+      billingExempt?: boolean;
+    };
+
+    const brandName = String(data.brandName || '').trim();
+    const ownerName = String(data.ownerName || '').trim();
+    const email = String(data.email || '')
+      .trim()
+      .toLowerCase();
+    const password = String(data.password || '');
+    const phone = String(data.phone || '').trim() || null;
+    const planId = normalizePlanId(String(data.planId || 'starter'));
+    const billingExempt = data.billingExempt === true;
+    const statusRaw = String(data.status || '').trim();
+
+    if (brandName.length < 2) {
+      throw new HttpsError('invalid-argument', 'Ingresá el nombre de la marca.');
+    }
+    if (ownerName.length < 2) {
+      throw new HttpsError('invalid-argument', 'Ingresá el nombre del dueño.');
+    }
+    if (!email.includes('@')) {
+      throw new HttpsError('invalid-argument', 'Ingresá un email válido.');
+    }
+    if (password.length < 6) {
+      throw new HttpsError('invalid-argument', 'La contraseña debe tener al menos 6 caracteres.');
+    }
+    if (await authEmailExists(email)) {
+      throw new HttpsError('already-exists', 'Ese email ya tiene cuenta en Control+.');
+    }
+
+    const db = getFirestore();
+    const createdUser = await getAuth().createUser({
+      email,
+      password,
+      displayName: ownerName,
+      emailVerified: false,
+    });
+    const ownerUid = createdUser.uid;
+
+    let slug = slugifyBrandName(brandName);
+    const slugHit = await db.collection('brands').where('slug', '==', slug).limit(1).get();
+    if (!slugHit.empty) slug = `${slug}-${Date.now().toString(36).slice(-4)}`;
+
+    const brandRef = db.collection('brands').doc();
+    const brandId = brandRef.id;
+    const now = new Date();
+    const isTrial = planId === 'starter' && !billingExempt;
+    const trial = buildTrialFields(now);
+    const periodEnd = new Date(now);
+    periodEnd.setMonth(periodEnd.getMonth() + 1);
+
+    let status = statusRaw || (isTrial ? 'trial' : billingExempt ? 'active' : 'active');
+    if (!['active', 'trial', 'past_due', 'read_only', 'inactive', 'suspended'].includes(status)) {
+      status = isTrial ? 'trial' : 'active';
+    }
+
+    await brandRef.set({
+      name: brandName,
+      slug,
+      ownerUid,
+      planId: isTrial ? 'starter' : planId,
+      status,
+      subscriptionStatus: isTrial
+        ? 'trialing'
+        : billingExempt
+          ? 'active'
+          : status === 'past_due'
+            ? 'past_due'
+            : 'active',
+      trialStartedAt: isTrial ? trial.trialStartedAt : null,
+      trialEndsAt: isTrial ? trial.trialEndsAt : null,
+      planExpiresAt: isTrial
+        ? trial.planExpiresAt
+        : billingExempt || status === 'active'
+          ? Timestamp.fromDate(periodEnd)
+          : null,
+      currentPeriodStart:
+        !isTrial && (billingExempt || status === 'active') ? Timestamp.fromDate(now) : null,
+      currentPeriodEnd:
+        !isTrial && (billingExempt || status === 'active') ? Timestamp.fromDate(periodEnd) : null,
+      billingExempt,
+      customAccess: billingExempt,
+      lastActivityAt: Timestamp.fromDate(now),
+      inviteCode: randomBytesInvite(),
+      phone,
+      email,
+      cuit: null,
+      logoUrl: null,
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+      createdByUid: uid,
+      createdFrom: 'platform',
+    });
+
+    await db.collection('users').doc(ownerUid).set({
+      email,
+      name: ownerName,
+      role: 'owner',
+      brandId,
+      active: true,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+
+    await getAuth().setCustomUserClaims(ownerUid, {
+      brandId,
+      role: 'owner',
+      active: true,
+    });
+
+    try {
+      const branchRef = db.collection('branches').doc();
+      await branchRef.set({
+        brandId,
+        name: 'Principal',
+        isDefault: true,
+        active: true,
+        createdAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      await db.collection('users').doc(ownerUid).set({ branchId: branchRef.id }, { merge: true });
+    } catch (err) {
+      logger.warn('adminCreateBrand: no se pudo crear sucursal', { brandId, err });
+    }
+
+    logger.info('Marca creada por superadmin', { brandId, email, by: uid });
+    return { ok: true, brandId, ownerUid, email, slug };
+  }
+);
+
+function randomBytesInvite(): string {
+  return Math.random().toString(36).slice(2, 8).toUpperCase();
+}
+
+/** Superadmin: leads de checkout (clientes Control+, sin password). */
+export const listPlatformCheckoutLeads = onCall(
+  { region: 'southamerica-east1' },
+  async (request) => {
+    const uid = requireAuthUid(request);
+    await requireSuperAdmin(uid, request.auth?.token?.email as string | undefined);
+    const snap = await getFirestore().collection('checkoutLeads').limit(400).get();
+    const leads = snap.docs
+      .map((d) => {
+        const data = d.data() || {};
+        const createdAt = toDate(data.createdAt);
+        const abandonedAt = toDate(data.abandonedAt);
+        const convertedAt = toDate(data.convertedAt);
+        const updatedAt = toDate(data.updatedAt);
+        return {
+          id: d.id,
+          email: String(data.email || ''),
+          ownerName: String(data.ownerName || ''),
+          brandName: String(data.brandName || ''),
+          planId: String(data.planId || ''),
+          phone: data.phone ? String(data.phone) : null,
+          cuit: data.cuit ? String(data.cuit) : null,
+          status: String(data.status || 'pending_payment'),
+          brandId: data.brandId ? String(data.brandId) : null,
+          createdAt: createdAt ? createdAt.toISOString() : null,
+          abandonedAt: abandonedAt ? abandonedAt.toISOString() : null,
+          convertedAt: convertedAt ? convertedAt.toISOString() : null,
+          updatedAt: updatedAt ? updatedAt.toISOString() : null,
+        };
+      })
+      .sort((a, b) => {
+        const ta = a.updatedAt || a.createdAt || '';
+        const tb = b.updatedAt || b.createdAt || '';
+        return tb.localeCompare(ta);
+      });
+    return { leads };
   }
 );
 
