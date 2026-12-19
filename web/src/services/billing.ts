@@ -175,6 +175,13 @@ export async function deleteMyAccount(): Promise<void> {
   await fn({ confirm: 'ELIMINAR' });
 }
 
+/** Superadmin: elimina marca + usuarios Auth asociados. */
+export async function adminDeleteBrand(brandId: string): Promise<{ deletedUsers: number }> {
+  const fn = httpsCallable(billingFunctions(), 'adminDeleteBrand');
+  const res = await fn({ brandId, confirm: 'ELIMINAR' });
+  return res.data as { deletedUsers: number };
+}
+
 export async function listBrandSubscriptionPayments(
   brandId: string
 ): Promise<BrandSubscriptionPayment[]> {

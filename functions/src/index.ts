@@ -1517,6 +1517,73 @@ export const adminSetBrandBilling = onCall(
 );
 
 /**
+ * Superadmin: elimina una marca y las cuentas Auth/perfiles asociados.
+ * Advance Coat no se puede borrar.
+ */
+export const adminDeleteBrand = onCall(
+  { region: 'southamerica-east1' },
+  async (request) => {
+    const uid = requireAuthUid(request);
+    await requireSuperAdmin(uid, request.auth?.token?.email as string | undefined);
+    const brandId = String((request.data as { brandId?: string })?.brandId || '').trim();
+    const confirm = String((request.data as { confirm?: string })?.confirm || '').trim();
+    if (!brandId) throw new HttpsError('invalid-argument', 'Falta brandId.');
+    if (confirm !== 'ELIMINAR') {
+      throw new HttpsError('invalid-argument', 'Para confirmar, enviá confirm: "ELIMINAR".');
+    }
+    if (brandId === ADVANCE_BRAND_ID) {
+      throw new HttpsError(
+        'failed-precondition',
+        'Advance Coat no se puede eliminar desde el panel.'
+      );
+    }
+
+    const db = getFirestore();
+    const brandRef = db.collection('brands').doc(brandId);
+    const brandSnap = await brandRef.get();
+    if (!brandSnap.exists) {
+      throw new HttpsError('not-found', 'Esa marca no existe.');
+    }
+
+    const members = await db.collection('users').where('brandId', '==', brandId).get();
+    const uids = members.docs.map((d) => d.id);
+    // Por si el dueño quedó sin brandId en el perfil
+    const ownerUid = String(brandSnap.data()?.ownerUid || '').trim();
+    if (ownerUid && !uids.includes(ownerUid)) uids.push(ownerUid);
+
+    for (const memberUid of uids) {
+      try {
+        await db.collection('users').doc(memberUid).delete();
+      } catch (err) {
+        logger.warn('No se pudo borrar perfil al eliminar marca', { memberUid, brandId, err });
+      }
+      try {
+        await getAuth().deleteUser(memberUid);
+      } catch (err) {
+        const code = (err as { code?: string })?.code;
+        if (code !== 'auth/user-not-found') {
+          logger.warn('No se pudo borrar Auth user al eliminar marca', { memberUid, brandId, err });
+        }
+      }
+    }
+
+    // Sucursales de la marca
+    try {
+      const branches = await db.collection('branches').where('brandId', '==', brandId).get();
+      const batch = db.batch();
+      for (const docSnap of branches.docs) batch.delete(docSnap.ref);
+      if (!branches.empty) await batch.commit();
+    } catch (err) {
+      logger.warn('No se pudieron borrar sucursales', { brandId, err });
+    }
+
+    await brandRef.delete();
+    logger.info('Marca eliminada por superadmin', { brandId, by: uid, users: uids.length });
+    return { ok: true, deletedUsers: uids.length };
+  }
+);
+
+/**
  * El dueño elimina su cuenta Auth + perfil.
  * Si es dueño de la marca (y no es Advance), la marca queda inactive y los empleados se desactivan.
  */

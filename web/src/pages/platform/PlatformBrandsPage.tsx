@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Building2, LogIn } from 'lucide-react';
-import { getFunctions, httpsCallable } from 'firebase/functions';
+import { Building2, LogIn, Trash2 } from 'lucide-react';
 import type { Brand, PlanId, BrandStatus } from '@advance-coat/shared';
 import {
   PLAN_CATALOG_PRICES_ARS,
@@ -13,12 +12,15 @@ import { useAuth } from '../../context/AuthContext';
 import { useBrand } from '../../context/BrandContext';
 import { useNavigate } from 'react-router-dom';
 import { PlatformPillSelect } from '../../components/PlatformPillSelect';
-import { app } from '../../lib/firebase';
 import {
+  adminDeleteBrand,
   adminSetBrandBilling,
   fetchPublicPlansConfig,
+  getCallableErrorMessage,
   updatePlatformPrices,
 } from '../../services/billing';
+
+const ADVANCE_BRAND_ID = 'advance-coat';
 
 const PLAN_OPTIONS = Object.values(PLAN_DEFINITIONS)
   .filter((p) => p.id !== 'trial')
@@ -45,8 +47,8 @@ export function PlatformBrandsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [savingId, setSavingId] = useState<string | null>(null);
-  const [migrating, setMigrating] = useState(false);
-  const [migrateMsg, setMigrateMsg] = useState('');
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [infoMsg, setInfoMsg] = useState('');
   const [pricePro, setPricePro] = useState(PLAN_CATALOG_PRICES_ARS.pro);
   const [priceEnterprise, setPriceEnterprise] = useState(PLAN_CATALOG_PRICES_ARS.enterprise);
   const [savingPrices, setSavingPrices] = useState(false);
@@ -150,29 +152,38 @@ export function PlatformBrandsPage() {
     setError('');
     try {
       await updatePlatformPrices({ pro: pricePro, enterprise: priceEnterprise });
-      setMigrateMsg(`Precios guardados: Pro ${formatCurrency(pricePro)} · Empresa ${formatCurrency(priceEnterprise)}`);
+      setInfoMsg(
+        `Precios guardados: Pro ${formatCurrency(pricePro)} · Empresa ${formatCurrency(priceEnterprise)}`
+      );
     } catch (err) {
-      setError((err as Error).message);
+      setError(getCallableErrorMessage(err, 'No se pudieron guardar los precios'));
     } finally {
       setSavingPrices(false);
     }
   }
 
-  async function handleSealAdvance() {
-    setMigrating(true);
-    setMigrateMsg('');
+  async function handleDelete(brand: Brand) {
+    if (brand.id === ADVANCE_BRAND_ID) {
+      setError('Advance Coat no se puede eliminar.');
+      return;
+    }
+    const typed = window.prompt(
+      `Vas a eliminar "${brand.name}" y sus usuarios (Auth + perfiles). Esto no se puede deshacer.\n\nEscribí ELIMINAR para confirmar:`
+    );
+    if (typed !== 'ELIMINAR') return;
+    setDeletingId(brand.id);
     setError('');
+    setInfoMsg('');
     try {
-      const fns = getFunctions(app, 'southamerica-east1');
-      const seal = httpsCallable(fns, 'sealAdvanceLegacyBrandIds');
-      const res = await seal({ force: true });
-      const data = res.data as { summary?: Record<string, number> };
-      const parts = Object.entries(data.summary ?? {}).map(([k, v]) => `${k}: ${v}`);
-      setMigrateMsg(parts.length ? `Sellado Advance — ${parts.join(' · ')}` : 'Sellado OK.');
+      const result = await adminDeleteBrand(brand.id);
+      setInfoMsg(
+        `Eliminada ${brand.name}${result.deletedUsers ? ` · ${result.deletedUsers} usuario(s)` : ''}.`
+      );
+      await load();
     } catch (err) {
-      setError((err as Error).message || 'No se pudo migrar Advance');
+      setError(getCallableErrorMessage(err, 'No se pudo eliminar la marca'));
     } finally {
-      setMigrating(false);
+      setDeletingId(null);
     }
   }
 
@@ -267,18 +278,10 @@ export function PlatformBrandsPage() {
         <button type="button" className="btn btn-ghost" onClick={() => void load()}>
           Recargar
         </button>
-        <button
-          type="button"
-          className="btn btn-secondary"
-          disabled={migrating}
-          onClick={() => void handleSealAdvance()}
-        >
-          {migrating ? 'Migrando Advance…' : 'Reparar datos Advance'}
-        </button>
       </div>
 
-      {migrateMsg && <p className="muted">{migrateMsg}</p>}
-      {error && <p className="error-text">{error}</p>}
+      {infoMsg ? <p className="muted">{infoMsg}</p> : null}
+      {error ? <p className="error-text">{error}</p> : null}
       {loading ? (
         <p className="muted">Cargando marcas…</p>
       ) : brands.length === 0 ? (
@@ -302,13 +305,26 @@ export function PlatformBrandsPage() {
                     <div className="muted platform-brand-meta">{b.slug}</div>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={() => void handleEnter(b.id)}
-                >
-                  <LogIn size={14} /> Entrar
-                </button>
+                <div className="row" style={{ gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => void handleEnter(b.id)}
+                  >
+                    <LogIn size={14} /> Entrar
+                  </button>
+                  {b.id !== ADVANCE_BRAND_ID ? (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      disabled={deletingId === b.id || savingId === b.id}
+                      onClick={() => void handleDelete(b)}
+                      title="Eliminar marca y usuarios"
+                    >
+                      <Trash2 size={14} /> {deletingId === b.id ? 'Eliminando…' : 'Eliminar'}
+                    </button>
+                  ) : null}
+                </div>
               </div>
 
               <div className="platform-brand-card-controls">
