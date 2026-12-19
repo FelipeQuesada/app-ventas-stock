@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Users } from 'lucide-react';
-import { PLAN_DEFINITIONS, normalizePlanId } from '@advance-coat/shared';
+import { PLAN_DEFINITIONS, buildWhatsAppUrl, normalizePlanId, normalizeWhatsAppPhone } from '@advance-coat/shared';
 import {
   getCallableErrorMessage,
   listPlatformCheckoutLeads,
@@ -21,6 +21,20 @@ function statusLabel(status: string): string {
   if (status === 'abandoned') return 'Compra cancelada';
   if (status === 'pending_payment') return 'Pago pendiente';
   return status;
+}
+
+function contactMessage(lead: PlatformCheckoutLead): string {
+  const name = lead.ownerName?.trim() || '';
+  const plan = PLAN_DEFINITIONS[normalizePlanId(lead.planId)]?.name || lead.planId || 'Control+';
+  const hello = name ? `Hola ${name},` : 'Hola,';
+  if (lead.status === 'converted') {
+    return `${hello} te escribo de Control+. Vi que activaste el plan ${plan}${
+      lead.brandName ? ` para ${lead.brandName}` : ''
+    }. ¿Pudiste entrar bien o necesitás una mano?`;
+  }
+  return `${hello} te escribo de Control+. Vi que empezaste a contratar el plan ${plan}${
+    lead.brandName ? ` para ${lead.brandName}` : ''
+  } y el pago no se terminó. ¿Querés que te ayude a completarlo?`;
 }
 
 export function PlatformClientsPage() {
@@ -159,15 +173,15 @@ export function PlatformClientsPage() {
                 {l.abandonedAt ? ` · Canceló: ${formatDate(l.abandonedAt)}` : ''}
                 {l.convertedAt ? ` · Pagó: ${formatDate(l.convertedAt)}` : ''}
               </div>
-              {l.email ? (
+              {normalizeWhatsAppPhone(l.phone) ? (
                 <p style={{ margin: '10px 0 0' }}>
                   <a
                     className="btn btn-secondary btn-sm"
-                    href={`mailto:${encodeURIComponent(l.email)}?subject=${encodeURIComponent(
-                      'Tu suscripción a Control+'
-                    )}`}
+                    href={buildWhatsAppUrl(l.phone, contactMessage(l))}
+                    target="_blank"
+                    rel="noreferrer"
                   >
-                    Escribir
+                    WhatsApp
                   </a>
                 </p>
               ) : null}
