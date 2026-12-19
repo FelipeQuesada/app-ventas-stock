@@ -10,7 +10,9 @@ import {
   Users,
   Warehouse,
 } from 'lucide-react';
+import { isSuperAdminRole } from '@advance-coat/shared';
 import { useAuth } from '../context/AuthContext';
+import { useBrand } from '../context/BrandContext';
 import { LandingLogo } from '../components/landing/LandingLogo';
 import { InteractivePhone } from '../components/landing/InteractivePhone';
 import { CajaDemo, SaleDemo, StockDemo } from '../components/landing/FeatureDemos';
@@ -404,11 +406,13 @@ function useHeroCanvas(
 }
 
 export function LandingPage() {
-  const { user, loading } = useAuth();
+  const { user, profile, loading } = useAuth();
+  const { canWrite, loading: brandLoading } = useBrand();
   const [scrolled, setScrolled] = useState(false);
   const [showTop, setShowTop] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const showLanding = !loading && !user;
+  const unpaidSession = Boolean(user && profile?.brandId && !canWrite);
+  const showLanding = !loading && !brandLoading && (!user || unpaidSession);
 
   useHeroCanvas(canvasRef, showLanding);
   useReveal(showLanding);
@@ -440,8 +444,10 @@ export function LandingPage() {
 
   const perLabel = 'Facturado mensualmente';
 
-  if (loading) return <div className="loading-screen">Cargando…</div>;
-  if (user) return <Navigate to="/app" replace />;
+  if (loading || (user && brandLoading)) return <div className="loading-screen">Cargando…</div>;
+  if (user && isSuperAdminRole(profile?.role)) return <Navigate to="/platform" replace />;
+  // Cuenta impaga: no mandar a /app (paywall). Dejar ver el inicio.
+  if (user && canWrite) return <Navigate to="/app" replace />;
 
   return (
     <div className="lp">

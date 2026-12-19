@@ -3,11 +3,13 @@ import { Navigate, Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useBrand } from '../context/BrandContext';
 import { signIn, resetPassword, getAuthErrorMessage } from '../services/auth';
 import { isSuperAdminRole } from '@advance-coat/shared';
 
 export function LoginPage() {
   const { user, profile, loading } = useAuth();
+  const { canWrite, loading: brandLoading } = useBrand();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -16,11 +18,12 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [forgot, setForgot] = useState(false);
 
-  if (loading) return <div className="loading-screen">Cargando…</div>;
+  if (loading || (user && brandLoading)) return <div className="loading-screen">Cargando…</div>;
   if (user) {
     if (isSuperAdminRole(profile?.role)) {
       return <Navigate to="/platform" replace />;
     }
+    if (!canWrite) return <Navigate to="/" replace />;
     return <Navigate to="/app" replace />;
   }
 

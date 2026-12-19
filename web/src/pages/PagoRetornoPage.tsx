@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { LandingLogo } from '../components/landing/LandingLogo';
 import { evaluateBrandEntitlement } from '@advance-coat/shared';
 import { useAuth } from '../context/AuthContext';
 import { getCheckoutLeadStatus } from '../services/billing';
 import { getBrand } from '../services/brands';
+import { signOutUser } from '../services/auth';
 import '../styles/landing.css';
 
 const CHECKOUT_LEAD_KEY = 'controlmas.checkoutLeadId';
@@ -15,6 +16,7 @@ type View = 'checking' | 'cancelled' | 'paid';
 export function PagoRetornoPage() {
   const [searchParams] = useSearchParams();
   const { user, profile, loading } = useAuth();
+  const navigate = useNavigate();
   const [view, setView] = useState<View>('checking');
 
   useEffect(() => {
@@ -114,9 +116,23 @@ export function PagoRetornoPage() {
               <Link to="/checkout?plan=pro" className="lp-btn lp-btn-primary">
                 Volver a contratar
               </Link>
-              <Link to="/" className="lp-btn">
+              <button
+                type="button"
+                className="lp-btn"
+                onClick={() => {
+                  void (async () => {
+                    // Si quedó una sesión de cuenta impaga, cerrarla: si no, "/" redirige al paywall.
+                    try {
+                      await signOutUser();
+                    } catch {
+                      // ignore
+                    }
+                    navigate('/', { replace: true });
+                  })();
+                }}
+              >
                 Ir al inicio
-              </Link>
+              </button>
             </p>
           </>
         ) : null}
