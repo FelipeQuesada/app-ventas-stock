@@ -25,7 +25,7 @@ import { FirstVisitTour } from './FirstVisitTour';
 
 const BOTTOM_NAV = [
   { to: '/app', label: 'Inicio', icon: LayoutDashboard, end: true },
-  { to: '/sales', label: 'Ventas', icon: ShoppingCart },
+  { to: '/sales', label: 'Ventas', icon: ShoppingCart, end: true },
   { to: '/products', label: 'Productos', icon: Package },
   { to: '/caja', label: 'Caja', icon: Wallet, end: true },
 ];
@@ -34,8 +34,8 @@ const DRAWER_NAV = [
   { to: '/app', label: 'Inicio', icon: LayoutDashboard, end: true },
   { to: '/products', label: 'Productos', icon: Package },
   { to: '/stock', label: 'Stock', icon: Warehouse },
-  { to: '/sales', label: 'Nueva venta', icon: ShoppingCart },
-  { to: '/presupuesto', label: 'Presupuesto', icon: FileText },
+  { to: '/sales', label: 'Nueva venta', icon: ShoppingCart, end: true },
+  { to: '/presupuesto', label: 'Presupuesto', icon: FileText, end: true },
   { to: '/customers', label: 'Clientes', icon: Users },
   { to: '/caja', label: 'Caja', icon: Wallet, end: true },
   { to: '/flex', label: 'Flex', icon: Truck },
@@ -45,9 +45,9 @@ const DRAWER_NAV = [
 ];
 
 const HISTORIAL_NAV = [
-  { to: '/presupuesto/list', label: 'Presupuestos', icon: FileText, needsPresupuestos: true },
-  { to: '/sales-list', label: 'Ventas', icon: ShoppingCart },
-  { to: '/caja/list', label: 'Caja', icon: Wallet },
+  { to: '/presupuesto/list', label: 'Historial presupuestos', icon: FileText, needsPresupuestos: true },
+  { to: '/sales-list', label: 'Historial ventas', icon: ShoppingCart },
+  { to: '/caja/list', label: 'Historial caja', icon: Wallet },
 ];
 
 const TITLES: Record<string, string> = {

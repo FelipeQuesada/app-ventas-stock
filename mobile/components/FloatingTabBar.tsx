@@ -318,13 +318,13 @@ export function FloatingTabBar({ state, descriptors, navigation }: FloatingTabBa
                     onPress={() =>
                       openMoreItem({
                         key: 'presupuesto-list',
-                        label: 'Presupuestos',
+                        label: 'Historial presupuestos',
                         icon: 'folder-open',
                         onPress: () => router.push('/presupuesto-list'),
                       })
                     }
                   >
-                    <Text style={styles.moreChildLabel}>Presupuestos</Text>
+                    <Text style={styles.moreChildLabel}>Historial presupuestos</Text>
                   </Pressable>
                 ) : null}
                 <Pressable
@@ -332,26 +332,26 @@ export function FloatingTabBar({ state, descriptors, navigation }: FloatingTabBa
                   onPress={() =>
                     openMoreItem({
                       key: 'sales-list',
-                      label: 'Ventas',
+                      label: 'Historial ventas',
                       icon: 'receipt-long',
                       onPress: () => router.push('/sales-list'),
                     })
                   }
                 >
-                  <Text style={styles.moreChildLabel}>Ventas</Text>
+                  <Text style={styles.moreChildLabel}>Historial ventas</Text>
                 </Pressable>
                 <Pressable
                   style={styles.moreChildRow}
                   onPress={() =>
                     openMoreItem({
                       key: 'caja-list',
-                      label: 'Caja',
+                      label: 'Historial caja',
                       icon: 'history',
                       onPress: () => router.push('/caja-list'),
                     })
                   }
                 >
-                  <Text style={styles.moreChildLabel}>Caja</Text>
+                  <Text style={styles.moreChildLabel}>Historial caja</Text>
                 </Pressable>
               </View>
             ) : null}

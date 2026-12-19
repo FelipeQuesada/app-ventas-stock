@@ -238,6 +238,8 @@ textarea {
   min-height: 40px;
   padding: 10px 14px;
   font-size: 14px;
+  white-space: normal;
+  line-height: 1.25;
 }
 
 .tour-overlay {
@@ -4047,9 +4049,11 @@ table.data-table tr.caja-row-retiro:hover td {
 
 /* ——— Admin panel ——— */
 .admin-shell {
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
   display: grid;
-  grid-template-columns: 260px 1fr;
+  grid-template-columns: 260px minmax(0, 1fr);
+  overflow: hidden;
   background:
     radial-gradient(ellipse 70% 40% at 100% 0%, rgba(30, 58, 138, 0.07), transparent),
     var(--background);
@@ -4062,6 +4066,10 @@ table.data-table tr.caja-row-retiro:hover td {
   display: flex;
   flex-direction: column;
   gap: 28px;
+  height: 100%;
+  overflow-y: auto;
+  position: sticky;
+  top: 0;
 }
 
 .admin-brand {
@@ -4125,6 +4133,7 @@ table.data-table tr.caja-row-retiro:hover td {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  margin-top: auto;
   padding-top: 16px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
@@ -4168,8 +4177,11 @@ table.data-table tr.caja-row-retiro:hover td {
 
 .admin-main {
   min-width: 0;
+  min-height: 0;
+  height: 100%;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .admin-topbar {
@@ -4321,7 +4333,14 @@ table.data-table tr.caja-row-retiro:hover td {
 .admin-content {
   padding: 24px 32px 48px;
   min-width: 0;
-  overflow-x: hidden;
+  min-height: 0;
+  width: 100%;
+  flex: 1;
+  overflow: auto;
+}
+
+.admin-payments-page {
+  max-width: 920px;
 }
 
 .admin-hero {
@@ -4563,8 +4582,14 @@ table.data-table tr.caja-row-retiro:hover td {
 
 @media (min-width: 720px) {
   .platform-brand-card-controls {
-    grid-template-columns: minmax(140px, 180px) minmax(120px, 160px);
+    grid-template-columns: minmax(160px, 220px) minmax(140px, 200px);
     align-items: end;
+  }
+}
+
+@media (min-width: 1100px) {
+  .platform-brand-card-controls {
+    grid-template-columns: repeat(2, minmax(180px, 240px));
   }
 }
 
@@ -4776,7 +4801,40 @@ table.data-table tr.caja-row-retiro:hover td {
 .admin-cards {
   display: grid;
   gap: 12px;
-  max-width: 520px;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+
+.brand-settings-page {
+  display: grid;
+  gap: 20px;
+  max-width: 1120px;
+}
+
+.brand-settings-main,
+.brand-settings-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+
+.brand-settings-page .card {
+  margin-bottom: 20px;
+}
+
+.brand-settings-status:empty {
+  display: none;
+}
+
+@media (min-width: 980px) {
+  .brand-settings-page {
+    grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
+    align-items: start;
+  }
+
+  .brand-settings-status {
+    grid-column: 1 / -1;
+  }
 }
 
 .admin-card-link {
@@ -4817,11 +4875,17 @@ table.data-table tr.caja-row-retiro:hover td {
 @media (max-width: 800px) {
   .admin-shell {
     grid-template-columns: 1fr;
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
   }
 
   .admin-sidebar {
     padding: 16px;
     padding-top: calc(16px + env(safe-area-inset-top, 0px));
+    height: auto;
+    position: static;
+    overflow: visible;
   }
 
   .admin-nav {
@@ -4829,10 +4893,41 @@ table.data-table tr.caja-row-retiro:hover td {
     flex-wrap: wrap;
   }
 
+  .admin-main {
+    height: auto;
+    overflow: visible;
+  }
+
+  .admin-content {
+    flex: none;
+    overflow: visible;
+  }
+
   .admin-topbar,
   .admin-content {
     padding-left: 16px;
     padding-right: 16px;
+  }
+
+  .admin-topbar h1 {
+    font-size: 20px;
+  }
+
+  .admin-nav-link {
+    flex: 1 1 calc(50% - 4px);
+    min-width: 140px;
+  }
+
+  .admin-sidebar-footer {
+    margin-top: 8px;
+  }
+}
+
+@media (min-width: 801px) and (max-width: 1100px) {
+  .admin-content,
+  .admin-topbar {
+    padding-left: 24px;
+    padding-right: 24px;
   }
 }
 

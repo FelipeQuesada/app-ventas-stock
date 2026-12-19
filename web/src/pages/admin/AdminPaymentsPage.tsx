@@ -12,7 +12,7 @@ export function AdminPaymentsPage() {
   const canConfigure = brand.id === DEFAULT_BRAND_ID || limits.multiPayment;
 
   return (
-    <div style={{ maxWidth: 640 }}>
+    <div className="admin-payments-page">
       <PaymentMethodsEditor
         brand={brand}
         canConfigure={canConfigure}

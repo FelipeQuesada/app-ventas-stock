@@ -217,7 +217,8 @@ export function BrandSettingsPage() {
   }
 
   return (
-    <div style={{ maxWidth: 560 }}>
+    <div className="brand-settings-page">
+      <div className="brand-settings-main">
       {!emailVerified && !isSuperAdmin ? (
         <div className="card" style={{ marginBottom: 20 }}>
           <h3 className="card-title">Confirmá tu correo</h3>
@@ -392,7 +393,9 @@ export function BrandSettingsPage() {
           </button>
         </form>
       </div>
+      </div>
 
+      <div className="brand-settings-side">
       <PaymentMethodsEditor
         brand={brand}
         canConfigure={canConfigurePayments}
@@ -561,9 +564,12 @@ export function BrandSettingsPage() {
           </button>
         </div>
       </div>
+      </div>
 
-      {message && <p className="success-text">{message}</p>}
-      {error && <p className="error-text">{error}</p>}
+      <div className="brand-settings-status">
+        {message && <p className="success-text">{message}</p>}
+        {error && <p className="error-text">{error}</p>}
+      </div>
     </div>
   );
 }

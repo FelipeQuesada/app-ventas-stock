@@ -127,14 +127,14 @@ export default function ProfileScreen() {
             {limits.presupuestos ? (
               <MenuItem
                 icon="list-alt"
-                label="Presupuestos"
+                label="Historial presupuestos"
                 onPress={() => router.push('/presupuesto-list')}
               />
             ) : null}
-            <MenuItem icon="receipt-long" label="Ventas" onPress={() => router.push('/sales-list')} />
+            <MenuItem icon="receipt-long" label="Historial ventas" onPress={() => router.push('/sales-list')} />
             <MenuItem
               icon="account-balance-wallet"
-              label="Caja"
+              label="Historial caja"
               onPress={() => router.push('/caja-list')}
             />
           </>
