@@ -4,6 +4,7 @@ import type { Product } from '@advance-coat/shared';
 import { formatCurrency, getStockLevel, getStockLabel } from '@advance-coat/shared';
 import { subscribeProducts, updateProductStock } from '../services/products';
 import { useAuth } from '../context/AuthContext';
+import { HScroll } from '../components/HScroll';
 
 export function StockPage() {
   const { user, profile } = useAuth();
@@ -86,7 +87,7 @@ export function StockPage() {
           />
         </div>
 
-        <div className="stock-categories" aria-label="Filtrar por categoría">
+        <HScroll className="stock-categories" aria-label="Filtrar por categoría">
           <button
             type="button"
             className={selectedCategory === null ? 'active' : ''}
@@ -104,7 +105,7 @@ export function StockPage() {
               {category}
             </button>
           ))}
-        </div>
+        </HScroll>
       </section>
 
       {error && <p className="error-text">{error}</p>}

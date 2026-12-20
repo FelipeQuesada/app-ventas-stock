@@ -27,6 +27,7 @@ import {
   normalizeCuitDigits,
 } from '@advance-coat/shared';
 import { getProducts } from '../services/products';
+import { HScroll } from '../components/HScroll';
 import { createSale, updateSale, getSale } from '../services/sales';
 import { useBrand } from '../context/BrandContext';
 import { useBrandSellers } from '../hooks/useBrandSellers';
@@ -644,7 +645,7 @@ export function SalesPage() {
       </div>
 
       {(categories.length > 0 || isAdvance) && (
-        <div className="sale-category-chips">
+        <HScroll className="sale-category-chips">
           <button
             type="button"
             className={`chip ${category === null ? 'active' : ''}`}
@@ -671,7 +672,7 @@ export function SalesPage() {
               {c}
             </button>
           ))}
-        </div>
+        </HScroll>
       )}
 
       {isAdvance && category === MAYORISTA_CATEGORY && (

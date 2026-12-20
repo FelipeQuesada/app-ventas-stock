@@ -2658,18 +2658,66 @@ table.data-table tr.caja-row-retiro:hover td {
   color: #fff;
 }
 
+.hscroll {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.hscroll-btn {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.hscroll-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
 .sale-category-chips {
   display: flex;
+  flex-wrap: nowrap;
   gap: 8px;
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
+  overflow-y: hidden;
   padding: 4px 0 10px;
   margin-bottom: 4px;
-  scrollbar-width: none;
+  scrollbar-width: thin;
+  scrollbar-color: #c5c9d6 transparent;
   -webkit-overflow-scrolling: touch;
+  cursor: grab;
+  touch-action: pan-x;
+}
+
+.sale-category-chips:active {
+  cursor: grabbing;
 }
 
 .sale-category-chips::-webkit-scrollbar {
-  display: none;
+  display: block;
+  height: 8px;
+}
+
+.sale-category-chips::-webkit-scrollbar-thumb {
+  background: #c5c9d6;
+  border-radius: 999px;
 }
 
 .sale-category-chips .chip {
@@ -5029,11 +5077,30 @@ table.data-table tr.caja-row-retiro:hover td {
 
 .stock-categories {
   display: flex;
+  flex-wrap: nowrap;
   gap: 8px;
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  cursor: grab;
   margin-top: 12px;
-  padding-bottom: 2px;
+  padding-bottom: 8px;
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: thin;
+  scrollbar-color: #c5c9d6 transparent;
+  -webkit-overflow-scrolling: touch;
+}
+
+.stock-categories::-webkit-scrollbar {
+  display: block;
+  height: 8px;
+}
+
+.stock-categories::-webkit-scrollbar-thumb {
+  background: #c5c9d6;
+  border-radius: 999px;
 }
 
 .stock-categories button {

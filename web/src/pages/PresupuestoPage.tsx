@@ -19,6 +19,7 @@ import {
   wholesalePackCount,
 } from '@advance-coat/shared';
 import { DateField } from '../components/DateField';
+import { HScroll } from '../components/HScroll';
 import { WholesaleSection } from '../components/WholesaleSection';
 import { useAuth } from '../context/AuthContext';
 import { useBrand } from '../context/BrandContext';
@@ -608,7 +609,7 @@ export function PresupuestoPage() {
           />
         </div>
 
-        <div className="sale-category-chips">
+        <HScroll className="sale-category-chips">
             <button
               type="button"
               className={`chip ${category === null ? 'active' : ''}`}
@@ -637,7 +638,7 @@ export function PresupuestoPage() {
                 {c}
               </button>
             ))}
-        </div>
+        </HScroll>
 
         {isAdvance && category === MAYORISTA_CATEGORY && (
           <WholesaleSection products={products} onAdd={addWholesaleLines} />

@@ -11,6 +11,7 @@ import {
 import { getProducts, deleteProduct } from '../services/products';
 import { useCart } from '../context/CartContext';
 import { ImportProductsModal } from '../components/ImportProductsModal';
+import { HScroll } from '../components/HScroll';
 
 export function ProductsPage() {
   const navigate = useNavigate();
@@ -82,7 +83,7 @@ export function ProductsPage() {
         <Upload size={16} /> Importar productos
       </button>
 
-      <div className="sale-category-chips">
+      <HScroll className="sale-category-chips">
         <button
           type="button"
           className={`chip ${category === null ? 'active' : ''}`}
@@ -100,7 +101,7 @@ export function ProductsPage() {
             {c}
           </button>
         ))}
-      </div>
+      </HScroll>
 
       <div className="chip-group" style={{ marginBottom: 12 }}>
         <button
