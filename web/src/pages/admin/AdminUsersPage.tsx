@@ -64,7 +64,10 @@ export function AdminUsersPage() {
       ]);
       setUsers(u);
       setBranches(b);
+      setError('');
       if (!branchId && b[0]) setBranchId(b.find((x) => x.isDefault)?.id || b[0].id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudieron cargar los usuarios');
     } finally {
       setLoading(false);
     }

@@ -30,6 +30,9 @@ export function UsersPage() {
     setLoading(true);
     try {
       setUsers(await listUsers());
+      setError('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudieron cargar los usuarios');
     } finally {
       setLoading(false);
     }

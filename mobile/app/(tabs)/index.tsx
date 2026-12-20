@@ -60,11 +60,17 @@ export default function DashboardScreen() {
       loadData();
       getPendingSalesCount().then(setPendingCount).catch(() => undefined);
       syncPendingSales()
-        .then(({ synced }) => {
+        .then(({ synced, failed }) => {
           if (synced > 0) {
             showAlert('Sincronizado', `Se enviaron ${synced} venta(s) pendientes`);
             getPendingSalesCount().then(setPendingCount).catch(() => undefined);
             loadData();
+          }
+          if (failed > 0) {
+            showAlert(
+              'Ventas pendientes',
+              `${failed} venta(s) no se pudieron sincronizar. Revisá el stock o la conexión.`
+            );
           }
         })
         .catch(() => undefined);

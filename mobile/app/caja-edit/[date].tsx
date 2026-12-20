@@ -155,7 +155,7 @@ export default function CajaEditScreen() {
 
     setSaving(true);
     try {
-      await saveCaja({
+      const saved = await saveCaja({
         date: cajaDate,
         cajaCambio: cajaCambioAmount,
         cajaTotal: cajaTotalAmount,
@@ -167,8 +167,10 @@ export default function CajaEditScreen() {
       });
 
       showAlert(
-        isNew ? 'Caja registrada' : 'Caja actualizada',
-        `Cambio para mañana: ${formatCurrency(cambioCierre)}`,
+        saved.centralDepositFailed ? 'Caja guardada con aviso' : isNew ? 'Caja registrada' : 'Caja actualizada',
+        saved.centralDepositFailed
+          ? 'El cierre quedó registrado, pero no se pudo sumar el dinero a la caja central.'
+          : `Cambio para mañana: ${formatCurrency(cambioCierre)}`,
         [{ text: 'OK', onPress: () => router.back() }]
       );
     } catch (err) {

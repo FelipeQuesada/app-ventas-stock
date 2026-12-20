@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Platform, Pressable, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, Text, View } from 'react-native';
 import { useFonts, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { useBrand } from '@/context/BrandContext';
 import { BrandProvider } from '@/context/BrandContext';
 import { CartProvider } from '@/context/CartContext';
 import { HeaderTitle } from '@/components/HeaderTitle';
@@ -27,6 +28,7 @@ const stackHeaderOptions = {
 
 function AuthGate({ children }: { children: React.ReactNode }) {
   const { user, profile, loading, profileError, refreshProfile } = useAuth();
+  const { brand, loading: brandLoading, canWrite, refreshBrand } = useBrand();
   const segments = useSegments();
   const router = useRouter();
 
@@ -103,6 +105,49 @@ function AuthGate({ children }: { children: React.ReactNode }) {
         <Text style={{ color: colors.textSecondary, textAlign: 'center' }}>
           El super admin se usa desde la web, en controlmas.com.ar. En el celular no hay panel de plataforma.
         </Text>
+        <Pressable onPress={() => void signOutUser()}>
+          <Text style={{ color: colors.primary, textAlign: 'center', fontWeight: '600' }}>Cerrar sesión</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  if (user && profile?.brandId && brandLoading) {
+    return <View style={{ flex: 1, backgroundColor: colors.background }} />;
+  }
+
+  if (
+    user &&
+    brand &&
+    !canWrite &&
+    !brand.billingExempt &&
+    profile?.role !== 'super_admin'
+  ) {
+    const isOwner = profile?.role === 'owner' || profile?.role === 'admin';
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', padding: spacing.lg, backgroundColor: colors.background, gap: spacing.md }}>
+        <Text style={{ fontSize: 20, fontWeight: '700', color: colors.text, textAlign: 'center' }}>
+          {isOwner ? 'Tu plan no está activo' : 'Tu marca todavía no está activa'}
+        </Text>
+        <Text style={{ color: colors.textSecondary, textAlign: 'center' }}>
+          {isOwner
+            ? 'Entrá a controlmas.com.ar para activar o renovar el plan. Después volvé a esta pantalla.'
+            : 'El dueño tiene que completar el pago del plan. Cuando lo haga, vas a poder operar.'}
+        </Text>
+        {isOwner ? (
+          <Pressable
+            onPress={() => void Linking.openURL('https://controlmas.com.ar/app')}
+            style={{ backgroundColor: colors.primary, borderRadius: 12, padding: 14 }}
+          >
+            <Text style={{ color: '#fff', textAlign: 'center', fontWeight: '700' }}>Abrir la web para pagar</Text>
+          </Pressable>
+        ) : null}
+        <Pressable
+          onPress={() => void refreshBrand()}
+          style={{ backgroundColor: colors.primary, borderRadius: 12, padding: 14 }}
+        >
+          <Text style={{ color: '#fff', textAlign: 'center', fontWeight: '700' }}>Ya está activo</Text>
+        </Pressable>
         <Pressable onPress={() => void signOutUser()}>
           <Text style={{ color: colors.primary, textAlign: 'center', fontWeight: '600' }}>Cerrar sesión</Text>
         </Pressable>

@@ -18,7 +18,6 @@ import {
   updateDoc,
   query,
   where,
-  orderBy,
   serverTimestamp,
 } from 'firebase/firestore';
 import { initializeApp, deleteApp } from 'firebase/app';
@@ -284,20 +283,15 @@ export async function changeUserPassword(newPassword: string) {
 
 export async function listUsers(brandId?: string): Promise<UserProfile[]> {
   const bid = brandId ?? getActiveBrandId() ?? undefined;
-  if (bid) {
-    try {
-      const q = query(collection(db, 'users'), where('brandId', '==', bid), orderBy('name'));
-      const snap = await getDocs(q);
-      return snap.docs.map((d) => mapProfile(d.id, d.data())).filter((u) => u.role !== 'super_admin');
-    } catch {
-      const all = await getDocs(query(collection(db, 'users'), orderBy('name')));
-      return all.docs
-        .map((d) => mapProfile(d.id, d.data()))
-        .filter((u) => u.brandId === bid && u.role !== 'super_admin');
-    }
+  if (!bid) {
+    throw new Error('No hay marca activa para listar usuarios.');
   }
-  const snap = await getDocs(query(collection(db, 'users'), orderBy('name')));
-  return snap.docs.map((d) => mapProfile(d.id, d.data())).filter((u) => u.role !== 'super_admin');
+  const q = query(collection(db, 'users'), where('brandId', '==', bid));
+  const snap = await getDocs(q);
+  return snap.docs
+    .map((d) => mapProfile(d.id, d.data()))
+    .filter((u) => u.role !== 'super_admin')
+    .sort((a, b) => a.name.localeCompare(b.name, 'es'));
 }
 
 export async function createUserProfile(

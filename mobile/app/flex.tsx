@@ -62,6 +62,8 @@ export default function FlexScreen() {
   const load = useCallback(async () => {
     try {
       setShipments(await getFlexShipmentsByMonth(month));
+    } catch (err) {
+      Alert.alert('Error', err instanceof Error ? err.message : 'No se pudieron cargar los envíos Flex');
     } finally {
       setLoading(false);
       setRefreshing(false);

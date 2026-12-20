@@ -41,9 +41,13 @@ export default function UsersScreen() {
   const [role, setRole] = useState<BrandRole>('employee');
 
   const load = useCallback(async () => {
+    if (!brand?.id) {
+      setLoading(false);
+      return;
+    }
     try {
       const [usersData, logsData] = await Promise.all([
-        listUsers(brand?.id),
+        listUsers(brand.id),
         getRecentAuditLogs(30),
       ]);
       setUsers(usersData);

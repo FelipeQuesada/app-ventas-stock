@@ -210,6 +210,10 @@ export function SalesPage() {
         } catch {
           if (!cancelled) setDrafts([]);
         }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'No se pudieron cargar los productos');
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }

@@ -26,6 +26,9 @@ export function CustomersPage() {
     setLoading(true);
     try {
       setCustomers(await getCustomers());
+      setError('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudieron cargar los clientes');
     } finally {
       setLoading(false);
     }
@@ -63,8 +66,12 @@ export function CustomersPage() {
 
   async function handleDelete(customer: Customer) {
     if (!window.confirm(`¿Eliminar a ${customer.name || customer.phone}?`)) return;
-    await deleteCustomer(customer.id);
-    setCustomers((prev) => prev.filter((c) => c.id !== customer.id));
+    try {
+      await deleteCustomer(customer.id);
+      setCustomers((prev) => prev.filter((c) => c.id !== customer.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo eliminar el cliente');
+    }
   }
 
   if (loading) return <div className="loading-screen">Cargando clientes…</div>;

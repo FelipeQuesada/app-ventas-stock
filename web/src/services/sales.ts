@@ -6,6 +6,7 @@ import {
   serverTimestamp,
   Timestamp,
   writeBatch,
+  runTransaction,
   doc,
 } from 'firebase/firestore';
 import type { Sale, SaleItem, PaymentMethod, SaleCustomer, DiscountType, SalePaymentSplit } from '@advance-coat/shared';
@@ -200,49 +201,56 @@ async function commitSaleCreate(input: CreateSaleInput): Promise<string> {
     }
   }
 
-  const batch = writeBatch(db);
   const quantities = aggregateProductQuantities(input.items);
-
-  for (const [productId, totalQty] of quantities) {
-    const productRef = doc(db, 'products', productId);
-    const snap = await getDoc(productRef);
-    if (snap.exists()) {
-      const data = snap.data();
-      const currentStock = data.stock as number;
-      // Solo stock: sellar brandId en el mismo batch rompía rules en productos legacy
-      batch.update(productRef, {
-        stock: Math.max(0, currentStock - totalQty),
-      });
-    }
-  }
-
   const saleRef = doc(collection(db, COLLECTION));
-  batch.set(
-    saleRef,
-    withBrandFields({
-      date: Timestamp.fromDate(input.date),
-      items: input.items.map((item) => withoutUndefined(item)),
-      paymentMethod: input.paymentMethod,
-      paymentMethodLabel: input.paymentMethodLabel,
-      paymentSplits: input.paymentSplits ?? null,
-      customer: normalizedCustomer,
-      subtotal: input.subtotal,
-      discountType: input.discountType ?? null,
-      discountValue: input.discountValue ?? 0,
-      discountAmount: input.discountAmount ?? 0,
-      total: input.total,
-      amountPaid: input.amountPaid ?? null,
-      change: input.change ?? null,
-      customerCount: 1,
-      wantsInvoice: input.wantsInvoice === true,
-      invoiceIssued: false,
-      createdBy: input.createdBy,
-      createdByName: input.createdByName ?? '',
-      createdAt: serverTimestamp(),
-    })
-  );
 
-  await batch.commit();
+  await runTransaction(db, async (tx) => {
+    const stockUpdates: { ref: ReturnType<typeof doc>; stock: number }[] = [];
+
+    for (const [productId, totalQty] of quantities) {
+      const productRef = doc(db, 'products', productId);
+      const snap = await tx.get(productRef);
+      if (!snap.exists()) {
+        throw new Error('Uno de los productos ya no está disponible');
+      }
+      const currentStock = Number(snap.data().stock) || 0;
+      if (currentStock < totalQty) {
+        const name = String(snap.data().name ?? 'un producto');
+        throw new Error(`Stock insuficiente para ${name}. Quedan ${currentStock}.`);
+      }
+      stockUpdates.push({ ref: productRef, stock: currentStock - totalQty });
+    }
+
+    for (const update of stockUpdates) {
+      tx.update(update.ref, { stock: update.stock });
+    }
+
+    tx.set(
+      saleRef,
+      withBrandFields({
+        date: Timestamp.fromDate(input.date),
+        items: input.items.map((item) => withoutUndefined(item)),
+        paymentMethod: input.paymentMethod,
+        paymentMethodLabel: input.paymentMethodLabel,
+        paymentSplits: input.paymentSplits ?? null,
+        customer: normalizedCustomer,
+        subtotal: input.subtotal,
+        discountType: input.discountType ?? null,
+        discountValue: input.discountValue ?? 0,
+        discountAmount: input.discountAmount ?? 0,
+        total: input.total,
+        amountPaid: input.amountPaid ?? null,
+        change: input.change ?? null,
+        customerCount: 1,
+        wantsInvoice: input.wantsInvoice === true,
+        invoiceIssued: false,
+        createdBy: input.createdBy,
+        createdByName: input.createdByName ?? '',
+        createdAt: serverTimestamp(),
+      })
+    );
+  });
+
   return saleRef.id;
 }
 

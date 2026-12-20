@@ -207,7 +207,7 @@ export async function registerMissingCajaDay(input: {
     throw new Error('El retiro no puede ser mayor a lo guardado ese día');
   }
 
-  await saveCaja({
+  const saved = await saveCaja({
     date: input.date,
     cajaCambio: input.cajaCambio,
     cajaTotal: input.cajaTotal,
@@ -217,6 +217,9 @@ export async function registerMissingCajaDay(input: {
     updatedBy: input.updatedBy,
     updatedByName: input.updatedByName,
   });
+  if (saved.centralDepositFailed) {
+    throw new Error('El cierre quedó registrado, pero no se pudo sumar el dinero a la caja central.');
+  }
 
   if (retiro > 0) {
     await withdrawFromCajaCentral({
@@ -498,7 +501,11 @@ export interface SaveCajaInput {
   updatedByName?: string;
 }
 
-export async function saveCaja(input: SaveCajaInput): Promise<void> {
+export interface SaveCajaResult {
+  centralDepositFailed: boolean;
+}
+
+export async function saveCaja(input: SaveCajaInput): Promise<SaveCajaResult> {
   const ganancia = calculateCajaGanancia(input.cajaTotal, input.cajaCambio);
   const cambioCierre = calculateCambioCierre(input.cajaTotal, input.totalGuardado);
   const id = dateToId(input.date);
@@ -532,7 +539,8 @@ export async function saveCaja(input: SaveCajaInput): Promise<void> {
   );
 
   // El aviso de Telegram ya se dispara con el setDoc de arriba.
-  // El depósito a central no debe hacer fallar el cierre (empleados / reglas / red).
+  // El cierre queda guardado aunque falle el depósito; el caller avisa.
+  let centralDepositFailed = false;
   if (!sinMovimiento && deposito > 0) {
     try {
       await depositToCajaCentral({
@@ -544,7 +552,7 @@ export async function saveCaja(input: SaveCajaInput): Promise<void> {
       });
     } catch (err) {
       console.error('Depósito a caja central falló tras guardar cierre', err);
-      // No relanzar: el cierre ya está guardado y Telegram ya se disparó.
+      centralDepositFailed = true;
     }
   }
 
@@ -558,6 +566,8 @@ export async function saveCaja(input: SaveCajaInput): Promise<void> {
     userId: input.updatedBy,
     userName: input.updatedByName,
   });
+
+  return { centralDepositFailed };
 }
 
 /** Guarda el fondo de cambio del día sin cerrar caja ni depositar a central. */

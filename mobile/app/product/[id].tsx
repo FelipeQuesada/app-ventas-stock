@@ -113,6 +113,7 @@ export default function ProductFormScreen() {
       } catch (error) {
 
         console.error(error);
+        showAlert('Error', 'No se pudo cargar el producto');
 
       } finally {
 

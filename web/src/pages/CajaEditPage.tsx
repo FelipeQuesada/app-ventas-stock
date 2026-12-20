@@ -77,7 +77,7 @@ export function CajaEditPage() {
     const closer = closedByName || profile?.name || sellers[0] || 'Sin nombre';
     setSaving(true);
     try {
-      await saveCaja({
+      const saved = await saveCaja({
         date,
         cajaCambio: cambioNum,
         cajaTotal: totalNum,
@@ -87,6 +87,11 @@ export function CajaEditPage() {
         updatedBy: user.uid,
         updatedByName: profile?.name,
       });
+      if (saved.centralDepositFailed) {
+        window.alert(
+          'El cierre quedó registrado, pero no se pudo sumar el dinero a la caja central.'
+        );
+      }
       navigate('/caja/list');
     } catch (err) {
       window.alert(err instanceof Error ? err.message : 'Error al guardar');

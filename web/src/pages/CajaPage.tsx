@@ -248,7 +248,7 @@ export function CajaPage() {
     setSaving(true);
     setInfo('');
     try {
-      await saveCaja({
+      const saved = await saveCaja({
         date: today,
         cajaCambio: cambioNum,
         cajaTotal,
@@ -259,6 +259,11 @@ export function CajaPage() {
         updatedBy: user.uid,
         updatedByName: profile?.name,
       });
+      if (saved.centralDepositFailed) {
+        window.alert(
+          'El cierre quedó registrado, pero no se pudo sumar el dinero a la caja central. Revisalo con un administrador.'
+        );
+      }
       const leftInCaja = cajaTotal - finalTotalGuardado;
       setTotalGuardado(finalTotalGuardado);
       setMontoGuardo('');

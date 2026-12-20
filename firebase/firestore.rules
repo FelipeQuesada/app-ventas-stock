@@ -67,22 +67,24 @@ service cloud.firestore {
     }
 
     /**
-     * LECTURA: usuario con perfil ve datos de su marca.
-     * Sin chequear active/pending (eso cortaba a empleados con permission-denied).
-     *
-     * Para list, Firestore exige que el where del cliente coincida con la regla.
-     * Preferimos claims/literales; get(users).brandId es respaldo.
+     * LECTURA: miembro activo de la marca.
+     * Pendientes y desactivados no leen datos operativos.
+     * El acceso a Advance queda solo para perfiles de Advance o super admin.
      */
     function canReadBrandData(data) {
       return isSuperAdmin()
-        || (isAuthenticated() && hasTokenBrandId() && data.brandId == tokenBrandId())
-        || (hasOwnProfile() && data.brandId == 'advance-coat')
-        || (hasOwnProfile() && data.brandId == userBrandId());
+        || (
+          isActiveMember()
+          && (
+            (hasTokenBrandId() && data.brandId == tokenBrandId())
+            || (hasOwnProfile() && data.brandId == userBrandId())
+          )
+        );
     }
 
     function isAdvanceUser() {
       return isSuperAdmin()
-        || (hasOwnProfile() && userBrandId() == 'advance-coat');
+        || (isActiveMember() && userBrandId() == 'advance-coat');
     }
 
     function isAdvanceDoc(data) {
@@ -111,15 +113,17 @@ service cloud.firestore {
     }
 
     /**
-     * Escritura operativa (ventas, stock, clientes, caja…):
-     * mismo criterio que lectura — usuario de la marca puede escribir su marca.
-     * Sin gate active/pending: bloqueaba empleados al cargar ventas.
+     * Escritura operativa: mismo alcance que la lectura.
      */
     function canWriteBrandData(data) {
       return isSuperAdmin()
-        || (isAuthenticated() && hasTokenBrandId() && data.brandId == tokenBrandId())
-        || (hasOwnProfile() && data.brandId == 'advance-coat')
-        || (hasOwnProfile() && data.brandId == userBrandId());
+        || (
+          isActiveMember()
+          && (
+            (hasTokenBrandId() && data.brandId == tokenBrandId())
+            || (hasOwnProfile() && data.brandId == userBrandId())
+          )
+        );
     }
 
     function brandWriteOk() {
@@ -199,23 +203,29 @@ service cloud.firestore {
     match /users/{userId} {
       allow get: if isAuthenticated()
         && (request.auth.uid == userId
-            || isBrandAdmin()
-            || isSuperAdmin());
-      allow list: if isBrandAdmin() || isSuperAdmin();
+            || isSuperAdmin()
+            || (isBrandAdmin() && resource.data.brandId == userBrandId()));
+      allow list: if isSuperAdmin()
+        || (isActiveMember() && resource.data.brandId == userBrandId());
       allow create: if isSuperAdmin()
-        || isBrandAdmin()
+        || (isBrandAdmin() && request.resource.data.brandId == userBrandId())
         || (request.auth.uid == userId
             && request.resource.data.role == 'owner'
             && request.resource.data.brandId is string
             && request.resource.data.brandId.size() > 0)
         || employeeSelfJoinOk(userId);
       allow update: if isSuperAdmin()
-        || isBrandAdmin()
+        || (
+          isBrandAdmin()
+          && resource.data.brandId == userBrandId()
+          && request.resource.data.brandId == resource.data.brandId
+        )
         || canSelfSealAdvanceBrand(userId)
         || (request.auth.uid == userId
             && !request.resource.data.diff(resource.data).affectedKeys()
                 .hasAny(['role', 'active', 'brandId', 'pendingApproval', 'inviteCode']));
-      allow delete: if isSuperAdmin() || isBrandAdmin();
+      allow delete: if isSuperAdmin()
+        || (isBrandAdmin() && resource.data.brandId == userBrandId());
     }
 
     match /brands/{brandId} {
@@ -357,16 +367,22 @@ service cloud.firestore {
     }
 
     match /cajaCentral/{docId} {
-      allow read, write: if isSuperAdmin();
-      allow get: if isAuthenticated();
-      allow list: if isBrandAdmin() || isSuperAdmin();
-      allow create: if isAuthenticated() && brandWriteOk();
-      allow update: if isAuthenticated() && (
-        isBrandAdmin()
-        || isSuperAdmin()
-        || request.resource.data.balance >= resource.data.balance
-      );
-      allow delete: if isBrandAdmin() || isSuperAdmin();
+      allow get: if isSuperAdmin()
+        || (isActiveMember() && resource.data.brandId == userBrandId());
+      allow list: if isSuperAdmin()
+        || (isBrandAdmin() && resource.data.brandId == userBrandId());
+      allow create: if isSuperAdmin()
+        || (isActiveMember() && brandWriteOk() && resourceBrandAllowsWrites(request.resource.data));
+      allow update: if isSuperAdmin()
+        || (
+          isActiveMember()
+          && resource.data.brandId == userBrandId()
+          && request.resource.data.brandId == resource.data.brandId
+          && resourceBrandAllowsWrites(resource.data)
+          && (isBrandAdmin() || request.resource.data.balance >= resource.data.balance)
+        );
+      allow delete: if isSuperAdmin()
+        || (isBrandAdmin() && resource.data.brandId == userBrandId());
     }
 
     match /cajaCentralMovements/{movementId} {
@@ -409,8 +425,10 @@ service cloud.firestore {
     }
 
     match /auditLogs/{logId} {
-      allow get: if isSuperAdmin() || (isAuthenticated() && isBrandAdmin());
-      allow list: if isSuperAdmin() || (isAuthenticated() && isBrandAdmin());
+      allow get: if isSuperAdmin()
+        || (isBrandAdmin() && resource.data.brandId == userBrandId());
+      allow list: if isSuperAdmin()
+        || (isBrandAdmin() && resource.data.brandId == userBrandId());
       allow create: if brandWriteOk();
       allow update, delete: if isSuperAdmin();
     }
