@@ -50,6 +50,7 @@ export default function SalesListScreen() {
   const router = useRouter();
   const { user, profile } = useAuth();
   const { brand } = useBrand();
+  const activeBrandId = brand?.id || profile?.brandId || null;
   const paymentMethods = useMemo(
     () =>
       getPaymentMethodsForBrand({
@@ -75,7 +76,7 @@ export default function SalesListScreen() {
   const canDelete = profile?.role === 'admin' || profile?.role === 'owner' || profile?.role === 'super_admin';
 
   const loadSales = useCallback(async () => {
-    if (!profile?.brandId) {
+    if (!activeBrandId) {
       setLoading(false);
       return;
     }
@@ -89,13 +90,13 @@ export default function SalesListScreen() {
     } finally {
       setLoading(false);
     }
-  }, [profile?.brandId]);
+  }, [activeBrandId]);
 
   useFocusEffect(
     useCallback(() => {
-      if (!profile?.brandId) return;
+      if (!activeBrandId) return;
       loadSales();
-    }, [loadSales, profile?.brandId])
+    }, [loadSales, activeBrandId])
   );
 
   const periodSales = useMemo(

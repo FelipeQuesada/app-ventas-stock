@@ -12,6 +12,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useBrand } from '../../context/BrandContext';
 import { useNavigate } from 'react-router-dom';
 import { PlatformPillSelect } from '../../components/PlatformPillSelect';
+import { SelectField } from '../../components/SelectField';
 import {
   adminCreateBrand,
   adminDeleteBrand,
@@ -447,20 +448,14 @@ export function PlatformBrandsPage() {
               <label htmlFor="newPhone">Teléfono</label>
               <input id="newPhone" value={newPhone} onChange={(e) => setNewPhone(e.target.value)} />
             </div>
-            <div className="field" style={{ margin: 0 }}>
-              <label htmlFor="newPlanId">Plan</label>
-              <select
-                id="newPlanId"
-                value={newPlanId}
-                onChange={(e) => setNewPlanId(e.target.value as PlanId)}
-              >
-                {PLAN_OPTIONS.map((p) => (
-                  <option key={p.value} value={p.value}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <SelectField
+              id="newPlanId"
+              className="select-field-flush"
+              label="Plan"
+              value={newPlanId}
+              onChange={(value) => setNewPlanId(value as PlanId)}
+              options={PLAN_OPTIONS.map((p) => ({ value: p.value, label: p.label }))}
+            />
           </div>
           <label className="muted" style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 12 }}>
             <input

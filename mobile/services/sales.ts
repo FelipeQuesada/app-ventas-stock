@@ -10,6 +10,7 @@ import {
   writeBatch,
   runTransaction,
   doc,
+  updateDoc,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { listByBrand, withBrandFields } from '@/lib/brandQuery';
@@ -219,6 +220,32 @@ async function commitSaleCreate(input: CreateSaleInput): Promise<string> {
   });
 
   return saleRef.id;
+}
+
+export async function getSalesNeedingInvoice(): Promise<Sale[]> {
+  const sales = await getSales();
+  return sales.filter((sale) => sale.wantsInvoice && !sale.invoiceIssued);
+}
+
+export async function markSaleInvoiceIssued(
+  saleId: string,
+  issuedBy?: { userId: string; userName?: string }
+): Promise<void> {
+  await updateDoc(doc(db, COLLECTION, saleId), {
+    invoiceIssued: true,
+    invoiceIssuedAt: serverTimestamp(),
+    invoiceIssuedBy: issuedBy?.userId ?? '',
+    invoiceIssuedByName: issuedBy?.userName ?? '',
+  });
+  const { logAudit } = await import('@/services/audit');
+  await logAudit({
+    action: 'sale_update',
+    entityType: 'sale',
+    entityId: saleId,
+    summary: 'Factura marcada como emitida',
+    userId: issuedBy?.userId ?? '',
+    userName: issuedBy?.userName,
+  });
 }
 
 export async function getSale(saleId: string): Promise<Sale | null> {

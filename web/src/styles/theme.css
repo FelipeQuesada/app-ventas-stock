@@ -5567,3 +5567,195 @@ table.data-table tr.caja-row-retiro:hover td {
   color: var(--text-secondary) !important;
   font-weight: 600;
 }
+
+/* Selectores y calendarios de la app */
+.select-field {
+  position: relative;
+}
+
+.select-field-trigger,
+.date-field-trigger.is-open,
+.select-field-trigger.is-open,
+.month-field-trigger.is-open {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+.select-field-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.select-field-trigger span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.select-field-trigger svg {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  transition: transform 0.15s;
+}
+
+.select-field-trigger.is-open svg {
+  transform: rotate(180deg);
+  color: var(--accent);
+}
+
+.select-field-trigger.is-placeholder {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.select-field-trigger:hover,
+.select-field-trigger:focus-visible,
+.month-field-trigger:hover,
+.month-field-trigger:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.select-field-trigger:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.select-field-menu {
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.14);
+  max-height: min(280px, calc(100vh - 24px));
+  overflow: auto;
+}
+
+.select-field-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.select-field-option:hover {
+  background: rgba(37, 99, 235, 0.08);
+}
+
+.select-field-option.is-selected {
+  background: rgba(37, 99, 235, 0.12);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.select-field-empty {
+  padding: 12px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.field .select-field-validator {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.date-field {
+  position: relative;
+}
+
+.date-popover {
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 18px 44px rgba(15, 23, 42, 0.16);
+}
+
+.month-field {
+  position: relative;
+}
+
+.month-field-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 168px;
+  padding: 6px 12px 6px 8px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-transform: capitalize;
+  cursor: pointer;
+}
+
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.month-grid-btn {
+  min-height: 42px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: capitalize;
+  cursor: pointer;
+}
+
+.month-grid-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.month-grid-btn.is-selected {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.select-field-flush {
+  margin: 0;
+}

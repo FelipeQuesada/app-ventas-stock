@@ -9,7 +9,6 @@ import {
 import { Link } from 'expo-router';
 import { Logo } from '@/components/Logo';
 import { AuthScreen } from '@/components/AuthScreen';
-import { GoogleSignInButton } from '@/components/GoogleSignInButton';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { signIn, resetPassword, getAuthErrorMessage } from '@/services/auth';
@@ -90,7 +89,6 @@ export default function LoginScreen() {
               size="lg"
               style={styles.mainButton}
             />
-            <GoogleSignInButton />
 
             <TouchableOpacity onPress={handleForgotPassword}>
               <Text style={styles.link}>¿Olvidaste tu contraseña?</Text>

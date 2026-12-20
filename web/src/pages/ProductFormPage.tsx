@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { PRODUCT_CATEGORIES } from '@advance-coat/shared';
 import { createProduct, getProduct, updateProduct } from '../services/products';
+import { SelectField, optionsFromLabels } from '../components/SelectField';
 
 export function ProductFormPage() {
   const { id } = useParams();
@@ -90,14 +91,12 @@ export function ProductFormPage() {
           <input value={name} onChange={(e) => setName(e.target.value)} required />
         </div>
         <div className="field-row">
-          <div className="field">
-            <label>Categoría</label>
-            <select value={category} onChange={(e) => setCategory(e.target.value)}>
-              {PRODUCT_CATEGORIES.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
-          </div>
+          <SelectField
+            label="Categoría"
+            value={category}
+            onChange={setCategory}
+            options={optionsFromLabels([...PRODUCT_CATEGORIES])}
+          />
           <div className="field">
             <label>Precio</label>
             <input

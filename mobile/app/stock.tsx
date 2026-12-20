@@ -13,6 +13,7 @@ import { StockBadge } from '@/components/ui/StockBadge';
 import { LoadingScreen } from '@/components/ui/EmptyState';
 import { subscribeProducts, updateProductStock } from '@/services/products';
 import { useAuth } from '@/context/AuthContext';
+import { useBrand } from '@/context/BrandContext';
 import { Product } from '@/types';
 import { formatCurrency } from '@/utils/format';
 import { getStockColor, getStockLevel } from '@/utils/stock';
@@ -21,6 +22,8 @@ import { colors, spacing, typography, radius } from '@/constants/theme';
 
 export default function StockScreen() {
   const { user, profile } = useAuth();
+  const { brand } = useBrand();
+  const activeBrandId = brand?.id || profile?.brandId || null;
   const [products, setProducts] = useState<Product[]>([]);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
@@ -29,7 +32,7 @@ export default function StockScreen() {
   const errorShown = useRef(false);
 
   useEffect(() => {
-    if (!profile?.brandId) {
+    if (!activeBrandId) {
       setLoading(false);
       return;
     }
@@ -48,7 +51,7 @@ export default function StockScreen() {
       }
     );
     return unsubscribe;
-  }, [profile?.brandId]);
+  }, [activeBrandId]);
 
   const categories = useMemo(
     () => [...new Set(products.map((product) => product.category).filter(Boolean))].sort(),

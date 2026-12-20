@@ -27,6 +27,7 @@ import { getSalesForDay } from '../services/sales';
 import { useAuth } from '../context/AuthContext';
 import { useBrand } from '../context/BrandContext';
 import { useBrandSellers } from '../hooks/useBrandSellers';
+import { SelectField, optionsFromLabels } from '../components/SelectField';
 
 function CajaRow({
   label,
@@ -461,22 +462,14 @@ export function CajaPage() {
 
         <div className="caja-divider" />
 
-        <div className="field">
-          <label>Quién cierra la caja</label>
-          <select
-            className="select-input"
-            value={closedByName}
-            onChange={(e) => setClosedByName(e.target.value)}
-            required
-          >
-            <option value="">Seleccioná…</option>
-            {sellers.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <SelectField
+          label="Quién cierra la caja"
+          value={closedByName}
+          onChange={setClosedByName}
+          placeholder="Seleccioná…"
+          required
+          options={optionsFromLabels(sellers)}
+        />
       </div>
       </div>
 
@@ -568,22 +561,14 @@ export function CajaPage() {
             <p className="caja-modal-label">Disponible en caja central</p>
             <p className="caja-modal-amount">{formatCurrency(centralBalance)}</p>
 
-            <div className="field">
-              <label>Quién retira</label>
-              <select
-                className="select-input"
-                value={retiroByName}
-                onChange={(e) => setRetiroByName(e.target.value)}
-                required
-              >
-                <option value="">Seleccioná…</option>
-                {sellers.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <SelectField
+              label="Quién retira"
+              value={retiroByName}
+              onChange={setRetiroByName}
+              placeholder="Seleccioná…"
+              required
+              options={optionsFromLabels(sellers)}
+            />
 
             <div className="field">
               <label>Monto a retirar</label>

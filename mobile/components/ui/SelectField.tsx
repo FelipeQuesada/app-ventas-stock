@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { colors, radius, spacing, typography } from '@/constants/theme';
+import { useBottomInset } from '@/hooks/useBottomInset';
 
 interface SelectFieldProps {
   label: string;
@@ -27,6 +28,7 @@ export function SelectField({
   placeholder = 'Seleccionar...',
 }: SelectFieldProps) {
   const [open, setOpen] = useState(false);
+  const bottomInset = useBottomInset();
 
   const handleSelect = (option: string) => {
     onChange(option);
@@ -37,24 +39,26 @@ export function SelectField({
     <View style={styles.container}>
       <Text style={styles.label}>{label}</Text>
 
-      <TouchableOpacity
-        style={styles.trigger}
-        onPress={() => setOpen(true)}
-        activeOpacity={0.8}
-      >
+      <TouchableOpacity style={styles.trigger} onPress={() => setOpen(true)} activeOpacity={0.85}>
         <Text style={[styles.triggerText, !value && styles.placeholder]} numberOfLines={1}>
           {value || placeholder}
         </Text>
-        <MaterialIcons name="arrow-drop-down" size={24} color={colors.textSecondary} />
+        <View style={styles.chevron}>
+          <MaterialIcons name="keyboard-arrow-down" size={22} color={colors.accent} />
+        </View>
       </TouchableOpacity>
 
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+      <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
         <Pressable style={styles.overlay} onPress={() => setOpen(false)}>
-          <Pressable style={styles.modal} onPress={(event) => event.stopPropagation()}>
-            <Text style={styles.modalTitle}>{label}</Text>
+          <Pressable
+            style={[styles.sheet, { paddingBottom: Math.max(bottomInset, spacing.lg) }]}
+            onPress={(event) => event.stopPropagation()}
+          >
+            <View style={styles.handle} />
+            <Text style={styles.sheetTitle}>{label}</Text>
 
             {options.length === 0 ? (
-              <Text style={styles.emptyText}>No hay categorías disponibles</Text>
+              <Text style={styles.emptyText}>No hay opciones disponibles</Text>
             ) : (
               <FlatList
                 data={options}
@@ -73,9 +77,9 @@ export function SelectField({
                       >
                         {item}
                       </Text>
-                      {isSelected && (
-                        <MaterialIcons name="check" size={20} color={colors.primary} />
-                      )}
+                      {isSelected ? (
+                        <MaterialIcons name="check" size={20} color={colors.accent} />
+                      ) : null}
                     </TouchableOpacity>
                   );
                 }}
@@ -103,38 +107,54 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     backgroundColor: colors.surface,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm + 4,
     gap: spacing.sm,
+    minHeight: 52,
   },
   triggerText: {
     ...typography.body,
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Inter_600SemiBold',
     color: colors.text,
     flex: 1,
   },
   placeholder: {
     color: colors.textMuted,
+    fontFamily: 'Inter_400Regular',
+  },
+  chevron: {
+    width: 32,
+    height: 32,
+    borderRadius: radius.sm,
+    backgroundColor: 'rgba(37, 99, 235, 0.1)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   overlay: {
     flex: 1,
     backgroundColor: colors.overlay,
-    justifyContent: 'center',
-    padding: spacing.lg,
+    justifyContent: 'flex-end',
   },
-  modal: {
+  sheet: {
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.md,
-    maxHeight: '70%',
-    width: '100%',
-    maxWidth: 480,
-    alignSelf: 'center',
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    maxHeight: '72%',
   },
-  modalTitle: {
+  handle: {
+    alignSelf: 'center',
+    width: 42,
+    height: 4,
+    borderRadius: 999,
+    backgroundColor: colors.border,
+    marginBottom: spacing.md,
+  },
+  sheetTitle: {
     ...typography.h3,
     fontFamily: 'Inter_600SemiBold',
     color: colors.text,
@@ -153,13 +173,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: spacing.sm + 2,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radius.sm,
+    paddingVertical: spacing.sm + 4,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
     gap: spacing.sm,
+    marginBottom: 4,
   },
   optionSelected: {
-    backgroundColor: colors.background,
+    backgroundColor: 'rgba(37, 99, 235, 0.1)',
   },
   optionText: {
     ...typography.body,
@@ -169,6 +190,6 @@ const styles = StyleSheet.create({
   },
   optionTextSelected: {
     fontFamily: 'Inter_600SemiBold',
-    color: colors.primary,
+    color: colors.accent,
   },
 });

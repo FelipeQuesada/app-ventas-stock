@@ -10,13 +10,8 @@ import { setActiveBrandId } from '@/lib/brandScope';
 
 async function ensureAuthClaims(firebaseUser: User) {
   try {
-    const token = await firebaseUser.getIdTokenResult();
-    const hasBrandClaim =
-      token.claims.brandId != null || token.claims.role === 'super_admin';
-    if (!hasBrandClaim) {
-      const fns = getFunctions(app, 'southamerica-east1');
-      await httpsCallable(fns, 'refreshMyClaims')({});
-    }
+    const fns = getFunctions(app, 'southamerica-east1');
+    await httpsCallable(fns, 'refreshMyClaims')({});
     await firebaseUser.getIdToken(true);
   } catch (err) {
     console.warn('No se pudieron refrescar claims:', err);

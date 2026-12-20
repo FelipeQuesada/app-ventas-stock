@@ -41,13 +41,8 @@ export async function listByBrand(
       merge(snap.docs);
       return [...byId.values()];
     } catch (err2) {
-      const code =
-        (err2 as { code?: string })?.code || (err as { code?: string })?.code || '';
       console.error(`[listByBrand] ${collectionName} brandId=${bid}`, err2 || err);
-      if (code === 'permission-denied') {
-        throw err2 || err;
-      }
-      return [];
+      throw err2 || err;
     }
   }
 }

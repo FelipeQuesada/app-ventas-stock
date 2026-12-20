@@ -25,6 +25,7 @@ import {
 } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { colors, radius, spacing, typography } from '@/constants/theme';
+import { useBottomInset } from '@/hooks/useBottomInset';
 import {
   PERIOD_PRESETS,
   PeriodPresetId,
@@ -44,6 +45,7 @@ type Screen = 'presets' | 'calendar';
 const WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 
 export function PeriodFilter({ value, onChange }: PeriodFilterProps) {
+  const bottomInset = useBottomInset();
   const [open, setOpen] = useState(false);
   const [screen, setScreen] = useState<Screen>('presets');
   const [draftPreset, setDraftPreset] = useState<PeriodPresetId>(value.preset);
@@ -123,7 +125,7 @@ export function PeriodFilter({ value, onChange }: PeriodFilterProps) {
 
       <Modal visible={open} animationType="slide" transparent onRequestClose={close}>
         <View style={styles.overlay}>
-          <View style={styles.sheet}>
+          <View style={[styles.sheet, { paddingBottom: Math.max(bottomInset, spacing.lg) }]}>
             <View style={styles.sheetHeader}>
               {screen === 'calendar' ? (
                 <TouchableOpacity onPress={() => setScreen('presets')} hitSlop={8}>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, Package, Plus, Trash2, Truck, Calendar, ChevronLeft, ChevronRight, FileUp, FileText } from 'lucide-react';
+import { Download, Package, Plus, Trash2, Truck, ChevronLeft, ChevronRight, FileUp, FileText } from 'lucide-react';
 import { addMonths, format, subMonths } from 'date-fns';
 import { es } from 'date-fns/locale';
 import {
@@ -22,16 +22,9 @@ import { addFlexShipment, deleteFlexShipment, getFlexShipmentsByMonth } from '..
 import { buildFlexMonthPdf, exportFlexMonthToExcel } from '../services/export';
 import { ImportFlexLabelsModal } from '../components/ImportFlexLabelsModal';
 import { DateField } from '../components/DateField';
+import { MonthField } from '../components/MonthField';
+import { SelectField, optionsFromLabels } from '../components/SelectField';
 import { PdfPreviewModal, type PdfPreviewState } from '../components/PdfPreviewModal';
-
-function monthInputValue(date: Date): string {
-  return format(date, 'yyyy-MM');
-}
-
-function parseMonthInput(value: string): Date {
-  const [y, m] = value.split('-').map(Number);
-  return new Date(y, (m || 1) - 1, 1);
-}
 
 export function FlexPage() {
   const { user, profile } = useAuth();
@@ -179,19 +172,7 @@ export function FlexPage() {
             >
               <ChevronLeft size={18} />
             </button>
-            <label className="flex-month-display">
-              <span className="flex-month-icon" aria-hidden>
-                <Calendar size={16} />
-              </span>
-              <span className="flex-month-label">{monthLabel}</span>
-              <input
-                type="month"
-                className="flex-month-native"
-                value={monthInputValue(month)}
-                onChange={(e) => setMonth(parseMonthInput(e.target.value))}
-                aria-label="Elegir mes"
-              />
-            </label>
+            <MonthField value={month} onChange={setMonth} />
             <button
               type="button"
               className="flex-month-nav"
@@ -220,20 +201,13 @@ export function FlexPage() {
 
           <DateField label="Fecha" value={entryDate} onChange={setEntryDate} />
 
-          <div className="field">
-            <label>Lugar</label>            <select
-              className="input"
-              value={locality}
-              onChange={(e) => setLocality(e.target.value)}
-              required
-            >
-              {FLEX_ALL_LOCALITIES.map((loc) => (
-                <option key={loc} value={loc}>
-                  {loc}
-                </option>
-              ))}
-            </select>
-          </div>
+          <SelectField
+            label="Lugar"
+            value={locality}
+            onChange={setLocality}
+            required
+            options={optionsFromLabels([...FLEX_ALL_LOCALITIES])}
+          />
 
           <div className="field">
             <label>Zona (automática)</label>

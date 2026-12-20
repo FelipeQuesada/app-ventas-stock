@@ -28,13 +28,19 @@ function sameBrand(data: Record<string, unknown>): boolean {
   return false;
 }
 
+function asText(value: unknown): string {
+  if (typeof value === "string") return value.trim();
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return "";
+}
+
 function mapCustomer(id: string, data: Record<string, unknown>): Customer {
   return {
     id,
-    name: (data.name as string) ?? "",
-    email: (data.email as string) ?? "",
-    phone: (data.phone as string) ?? "",
-    cuit: (data.cuit as string) || undefined,
+    name: asText(data.name),
+    email: asText(data.email),
+    phone: asText(data.phone) || asText(data.telefono) || asText(data.phoneKey),
+    cuit: asText(data.cuit) || undefined,
     createdAt: (data.createdAt as Timestamp)?.toDate?.(),
   };
 }

@@ -19,6 +19,7 @@ import {
   wholesalePackCount,
 } from '@advance-coat/shared';
 import { DateField } from '../components/DateField';
+import { SelectField, optionsFromLabels } from '../components/SelectField';
 import { HScroll } from '../components/HScroll';
 import { WholesaleSection } from '../components/WholesaleSection';
 import { useAuth } from '../context/AuthContext';
@@ -531,17 +532,13 @@ export function PresupuestoPage() {
         </div>
 
         <h4 className="sale-section-title">Persona de contacto</h4>
-        <div className="field">
-          <label>Contacto</label>
-          <select value={contactName} onChange={(e) => applyContact(e.target.value)}>
-            <option value="">Elegí contacto</option>
-            {sellers.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-        </div>
+        <SelectField
+          label="Contacto"
+          value={contactName}
+          onChange={applyContact}
+          placeholder="Elegí contacto"
+          options={optionsFromLabels(sellers)}
+        />
         <div className="field">
           <label>Teléfono contacto</label>
           <input

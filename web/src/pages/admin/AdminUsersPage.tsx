@@ -13,6 +13,7 @@ import {
 } from '../../services/auth';
 import { listBranches } from '../../services/branches';
 import type { Branch } from '@advance-coat/shared';
+import { SelectField } from '../../components/SelectField';
 
 type FormMode = 'create' | 'edit';
 
@@ -293,50 +294,40 @@ export function AdminUsersPage() {
               </div>
             </div>
           )}
-          <div className="field">
-            <label>Rol</label>
-            <select
-              className="select-input"
-              value={role}
-              onChange={(e) => setRole(e.target.value as BrandRole)}
-            >
-              <option value="employee">Empleado</option>
-              <option value="admin">Admin</option>
-              {(profile?.role === 'owner' || profile?.role === 'super_admin') && (
-                <option value="owner">Dueño</option>
-              )}
-            </select>
-          </div>
+          <SelectField
+            label="Rol"
+            value={role}
+            onChange={(value) => setRole(value as BrandRole)}
+            options={[
+              { value: 'employee', label: 'Empleado' },
+              { value: 'admin', label: 'Admin' },
+              ...(profile?.role === 'owner' || profile?.role === 'super_admin'
+                ? [{ value: 'owner', label: 'Dueño' }]
+                : []),
+            ]}
+          />
           {branches.length > 0 && (
-            <div className="field">
-              <label>Sucursal</label>
-              <select
-                className="select-input"
-                value={branchId}
-                onChange={(e) => setBranchId(e.target.value)}
-                required
-              >
-                {branches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                    {b.isDefault ? ' (Principal)' : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <SelectField
+              label="Sucursal"
+              value={branchId}
+              onChange={setBranchId}
+              required
+              options={branches.map((b) => ({
+                value: b.id,
+                label: `${b.name}${b.isDefault ? ' (Principal)' : ''}`,
+              }))}
+            />
           )}
           {mode === 'edit' && editingUid !== user?.uid && (
-            <div className="field">
-              <label>Estado</label>
-              <select
-                className="select-input"
-                value={active ? 'active' : 'inactive'}
-                onChange={(e) => setActive(e.target.value === 'active')}
-              >
-                <option value="active">Activo</option>
-                <option value="inactive">Desactivado</option>
-              </select>
-            </div>
+            <SelectField
+              label="Estado"
+              value={active ? 'active' : 'inactive'}
+              onChange={(value) => setActive(value === 'active')}
+              options={[
+                { value: 'active', label: 'Activo' },
+                { value: 'inactive', label: 'Desactivado' },
+              ]}
+            />
           )}
           {error && <p className="error-text">{error}</p>}
           <button type="submit" className="btn btn-primary" disabled={saving}>

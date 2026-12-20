@@ -10,6 +10,7 @@ import {
   type PaymentMethodOption,
 } from '@advance-coat/shared';
 import { updateBrand } from '../services/brands';
+import { SelectField } from './SelectField';
 
 const ICON_OPTIONS = [
   { value: 'account-balance', label: 'Transferencia / Banco' },
@@ -265,21 +266,15 @@ export function PaymentMethodsEditor({
             gap: 10,
           }}
         >
-          <div className="field" style={{ margin: 0 }}>
-            <label htmlFor="newPaymentIcon">Tipo</label>
-            <select
-              id="newPaymentIcon"
-              value={newIcon}
-              onChange={(e) => setNewIcon(e.target.value)}
-              disabled={saving}
-            >
-              {ICON_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
+          <SelectField
+            id="newPaymentIcon"
+            className="select-field-flush"
+            label="Tipo"
+            value={newIcon}
+            onChange={setNewIcon}
+            disabled={saving}
+            options={ICON_OPTIONS}
+          />
           <div className="field" style={{ margin: 0 }}>
             <label htmlFor="newPaymentAlias">Alias / CBU (opcional)</label>
             <input

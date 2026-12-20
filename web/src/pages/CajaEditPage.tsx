@@ -17,6 +17,7 @@ import {
 import { getSalesForDay } from '../services/sales';
 import { useAuth } from '../context/AuthContext';
 import { useBrandSellers } from '../hooks/useBrandSellers';
+import { SelectField, optionsFromLabels } from '../components/SelectField';
 
 export function CajaEditPage() {
   const { date: dateParam } = useParams();
@@ -155,22 +156,14 @@ export function CajaEditPage() {
             required
           />
         </div>
-        <div className="field">
-          <label>Quién cierra</label>
-          <select
-            className="select-input"
-            value={closedByName}
-            onChange={(e) => setClosedByName(e.target.value)}
-            required
-          >
-            <option value="">Seleccioná…</option>
-            {sellers.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <SelectField
+          label="Quién cierra"
+          value={closedByName}
+          onChange={setClosedByName}
+          placeholder="Seleccioná…"
+          required
+          options={optionsFromLabels(sellers)}
+        />
         <p className="muted">
           Ganancia: {formatCurrency(calculateCajaGanancia(totalNum, cambioNum))} · Cierre:{' '}
           {formatCurrency(calculateCambioCierre(totalNum, guardadoNum))}

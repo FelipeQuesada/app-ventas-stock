@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Linking, Platform, Pressable, Text, View } from 'react-native';
 import { useFonts, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
 import { Stack, useRouter, useSegments } from 'expo-router';
+import { useBottomInset } from '@/hooks/useBottomInset';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
@@ -26,11 +27,25 @@ const stackHeaderOptions = {
   headerTitle: ({ children }: { children: string }) => <HeaderTitle>{children}</HeaderTitle>,
 };
 
+function StackBottomInset({ children }: { children: React.ReactNode }) {
+  const segments = useSegments();
+  const bottomInset = useBottomInset();
+  const root = segments[0];
+  const pad = root === '(tabs)' || root === '(auth)' ? 0 : bottomInset;
+  return (
+    <View style={{ flex: 1, paddingBottom: pad, backgroundColor: colors.background }}>
+      {children}
+    </View>
+  );
+}
+
 function AuthGate({ children }: { children: React.ReactNode }) {
   const { user, profile, loading, profileError, refreshProfile } = useAuth();
   const { brand, loading: brandLoading, canWrite, refreshBrand } = useBrand();
   const segments = useSegments();
   const router = useRouter();
+  const superAdmin = profile?.role === 'super_admin';
+  const inPlatform = segments[0] === 'platform';
 
   useEffect(() => {
     if (loading) return;
@@ -47,7 +62,17 @@ function AuthGate({ children }: { children: React.ReactNode }) {
 
     if (user && profileError) return;
 
-    if (user && profile?.role === 'super_admin' && !profile.brandId) return;
+    if (user && superAdmin) {
+      if (brandLoading) return;
+      if (!brand && !inPlatform) {
+        router.replace('/platform');
+        return;
+      }
+      if (inAuth) {
+        router.replace(brand ? '/(tabs)' : '/platform');
+      }
+      return;
+    }
 
     if (user && profile?.pendingApproval) {
       const onPending = inAuth && segments[1] === 'pending';
@@ -74,7 +99,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     if (user && hasBrand && inAuth) {
       router.replace('/(tabs)');
     }
-  }, [user, profile, loading, profileError, segments, router]);
+  }, [user, profile, loading, profileError, segments, router, superAdmin, brand, brandLoading, inPlatform]);
 
   const inAuth = segments[0] === '(auth)';
   const authScreen = segments[1];
@@ -90,29 +115,20 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       authScreen !== 'choose' &&
       authScreen !== 'pending') ||
     (!!user && !!profile?.pendingApproval && authScreen !== 'pending') ||
-    (!!user && !!profile && !profile.pendingApproval && hasBrand && inAuth);
+    (!!user && !!profile && !profile.pendingApproval && hasBrand && inAuth) ||
+    (!!user && superAdmin && !profileError && brandLoading) ||
+    (!!user && superAdmin && !brandLoading && !brand && !inPlatform) ||
+    (!!user && superAdmin && inAuth);
 
   if (loading || waitingRoute) {
-    return <View style={{ flex: 1, backgroundColor: colors.background }} />;
-  }
-
-  if (user && profile?.role === 'super_admin' && !profile.brandId) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', padding: spacing.lg, backgroundColor: colors.background, gap: spacing.md }}>
-        <Text style={{ fontSize: 20, fontWeight: '700', color: colors.text, textAlign: 'center' }}>
-          Panel de plataforma
-        </Text>
-        <Text style={{ color: colors.textSecondary, textAlign: 'center' }}>
-          El super admin se usa desde la web, en controlmas.com.ar. En el celular no hay panel de plataforma.
-        </Text>
-        <Pressable onPress={() => void signOutUser()}>
-          <Text style={{ color: colors.primary, textAlign: 'center', fontWeight: '600' }}>Cerrar sesión</Text>
-        </Pressable>
+      <View style={{ flex: 1, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ color: colors.textSecondary }}>Cargando…</Text>
       </View>
     );
   }
 
-  if (user && profile?.brandId && brandLoading) {
+  if (user && (profile?.brandId || (superAdmin && brand)) && brandLoading) {
     return <View style={{ flex: 1, backgroundColor: colors.background }} />;
   }
 
@@ -219,9 +235,11 @@ export default function RootLayout() {
         <CartProvider>
           <StatusBar style="dark" />
           <AuthGate>
+            <StackBottomInset>
             <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
               <Stack.Screen name="(auth)" />
               <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="platform" />
               <Stack.Screen
                 name="product/[id]"
                 options={{
@@ -317,6 +335,38 @@ export default function RootLayout() {
                 }}
               />
               <Stack.Screen
+                name="admin"
+                options={{
+                  ...stackHeaderOptions,
+                  title: 'Panel admin',
+                  headerBackTitle: 'Volver',
+                }}
+              />
+              <Stack.Screen
+                name="admin-invoices"
+                options={{
+                  ...stackHeaderOptions,
+                  title: 'Ventas con factura',
+                  headerBackTitle: 'Volver',
+                }}
+              />
+              <Stack.Screen
+                name="admin-branches"
+                options={{
+                  ...stackHeaderOptions,
+                  title: 'Sucursales',
+                  headerBackTitle: 'Volver',
+                }}
+              />
+              <Stack.Screen
+                name="brand-settings"
+                options={{
+                  ...stackHeaderOptions,
+                  title: 'Mi marca',
+                  headerBackTitle: 'Volver',
+                }}
+              />
+              <Stack.Screen
                 name="flex"
                 options={{
                   ...stackHeaderOptions,
@@ -325,6 +375,7 @@ export default function RootLayout() {
                 }}
               />
             </Stack>
+            </StackBottomInset>
             <FirstVisitTour />
           </AuthGate>
         </CartProvider>

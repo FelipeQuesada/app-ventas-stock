@@ -3,7 +3,6 @@ import { View, Text, StyleSheet, Alert } from 'react-native';
 import { Link, useRouter } from 'expo-router';
 import { Logo } from '@/components/Logo';
 import { AuthScreen } from '@/components/AuthScreen';
-import { GoogleSignInButton } from '@/components/GoogleSignInButton';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import {
@@ -84,7 +83,7 @@ export default function JoinScreen() {
           </>
         ) : (
           <Text style={styles.subtitle}>
-            Google confirmó {user?.email}. Igual tenés que poner el código de tu marca.
+            La cuenta {user?.email} ya está creada. Igual tenés que poner el código de tu marca.
           </Text>
         )}
         <Input
@@ -95,7 +94,6 @@ export default function JoinScreen() {
           placeholder="Ej. K7M2QX"
         />
         <Button title="Enviar solicitud" onPress={() => void handleJoin()} loading={loading} />
-        {!googleSession ? <GoogleSignInButton /> : null}
         {googleSession ? (
           <Link href="/(auth)/register" asChild>
             <Text style={styles.link}>Soy dueño · Completar datos de mi marca</Text>

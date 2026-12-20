@@ -35,7 +35,7 @@ import { colors, radius, spacing, typography } from '@/constants/theme';
 export default function CajaListScreen() {
   const router = useRouter();
   const { profile } = useAuth();
-  const isAdmin = profile?.role === 'admin' || profile?.role === 'owner';
+  const isAdmin = profile?.role === 'admin' || profile?.role === 'owner' || profile?.role === 'super_admin';
   const [records, setRecords] = useState<DailyCaja[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);

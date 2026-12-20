@@ -397,14 +397,14 @@ export default function PresupuestoScreen() {
       <ScrollView style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Card style={styles.card}>
           <Text style={styles.section}>Fechas</Text>
-          <Text style={styles.fieldLabel}>Fecha</Text>
           <DatePickerField
+            label="Fecha"
             value={date}
             onChange={setDate}
             maximumDate={new Date(2100, 11, 31)}
           />
-          <Text style={styles.fieldLabel}>Válido hasta</Text>
           <DatePickerField
+            label="Válido hasta"
             value={validUntil}
             onChange={(d) => {
               setLockValidUntil(true);

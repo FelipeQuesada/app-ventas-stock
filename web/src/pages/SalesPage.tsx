@@ -28,6 +28,8 @@ import {
 } from '@advance-coat/shared';
 import { getProducts } from '../services/products';
 import { HScroll } from '../components/HScroll';
+import { DateField } from '../components/DateField';
+import { SelectField, optionsFromLabels } from '../components/SelectField';
 import { createSale, updateSale, getSale } from '../services/sales';
 import { useBrand } from '../context/BrandContext';
 import { useBrandSellers } from '../hooks/useBrandSellers';
@@ -580,21 +582,16 @@ export function SalesPage() {
       <div className="sale-desktop-left">
       <section className="sale-desktop-panel sale-desktop-info">
       <div className="sale-meta-row">
-      <div className="field">
-        <label>Fecha</label>
-        <input type="date" value={saleDate} onChange={(e) => setSaleDate(e.target.value)} />
-      </div>
+      <DateField label="Fecha" value={saleDate} onChange={setSaleDate} />
 
-      <div className="field">
-        <label>Vendedor</label>
-        <select value={seller} onChange={(e) => setSeller(e.target.value)}>
-          <option value="">Elegí quién vende</option>
-          {sellers.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </select>
+      <div>
+        <SelectField
+          label="Vendedor"
+          value={seller}
+          onChange={setSeller}
+          placeholder="Elegí quién vende"
+          options={optionsFromLabels(sellers)}
+        />
         {sellers.length === 0 ? (
           <p className="caja-hint">No hay usuarios activos. Sumá empleados desde Usuarios o con el código de marca.</p>
         ) : null}

@@ -10,16 +10,44 @@ service firebase.storage {
         && request.resource.contentType.matches('image/.*');
     }
 
-    // Multi-marca (web): productos, logos, fotos de perfil
-    match /brands/{brandId}/{allPaths=**} {
-      allow read: if isSignedIn();
-      allow write: if isSignedIn() && isImageUnder5mb();
+    function profilePath() {
+      return /databases/(default)/documents/users/$(request.auth.uid);
     }
 
-    // Legacy mobile: products/{brandId}/...
+    function hasProfile() {
+      return isSignedIn() && firestore.exists(profilePath());
+    }
+
+    function profile() {
+      return firestore.get(profilePath()).data;
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email.matches('(?i)^felimq09@gmail\\.com$');
+    }
+
+    function isActiveMemberOf(brandId) {
+      return isSuperAdmin()
+        || (
+          hasProfile()
+          && profile().brandId == brandId
+          && profile().get('pendingApproval', false) != true
+          && profile().get('active', true) != false
+        );
+    }
+
+    // Logos y fotos de producto de cada marca
+    match /brands/{brandId}/{allPaths=**} {
+      allow read: if isActiveMemberOf(brandId);
+      allow write: if isActiveMemberOf(brandId) && isImageUnder5mb();
+    }
+
+    // Fotos legacy de Advance
     match /products/{allPaths=**} {
-      allow read: if isSignedIn();
-      allow write: if isSignedIn() && isImageUnder5mb();
+      allow read: if isActiveMemberOf('advance-coat');
+      allow write: if isActiveMemberOf('advance-coat') && isImageUnder5mb();
     }
   }
 }

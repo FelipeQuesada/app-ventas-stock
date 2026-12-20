@@ -13,7 +13,7 @@ import Animated, {
   useSharedValue,
   withSpring,
 } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useBottomInset } from '@/hooks/useBottomInset';
 import { useRouter } from 'expo-router';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useAuth } from '@/context/AuthContext';
@@ -73,7 +73,7 @@ type MoreItem = {
 };
 
 export function FloatingTabBar({ state, descriptors, navigation }: FloatingTabBarProps) {
-  const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset();
   const router = useRouter();
   const { profile } = useAuth();
   const { limits, isBrandAdmin } = useBrand();
@@ -118,7 +118,7 @@ export function FloatingTabBar({ state, descriptors, navigation }: FloatingTabBa
     setTrackWidth(event.nativeEvent.layout.width);
   };
 
-  const bottomPad = Math.max(insets.bottom, Platform.OS === 'android' ? 12 : 8);
+  const bottomPad = Math.max(bottomInset, Platform.OS === 'android' ? 12 : 8);
 
   const moreItems = useMemo(() => {
     const items: MoreItem[] = [
@@ -172,9 +172,9 @@ export function FloatingTabBar({ state, descriptors, navigation }: FloatingTabBa
     if (isBrandAdmin) {
       items.push({
         key: 'users',
-        label: 'Usuarios',
+        label: 'Panel admin',
         icon: 'admin-panel-settings',
-        onPress: () => router.push('/users'),
+        onPress: () => router.push('/admin'),
       });
     }
 
@@ -286,7 +286,7 @@ export function FloatingTabBar({ state, descriptors, navigation }: FloatingTabBa
         onRequestClose={() => setMoreOpen(false)}
       >
         <Pressable style={styles.moreBackdrop} onPress={() => setMoreOpen(false)}>
-          <Pressable style={[styles.moreSheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+          <Pressable style={[styles.moreSheet, { paddingBottom: Math.max(bottomInset, 16) }]}>
             <Text style={styles.moreTitle}>Más opciones</Text>
             {moreItems.map((item) => (
               <Pressable

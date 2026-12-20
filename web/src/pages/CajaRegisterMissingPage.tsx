@@ -19,6 +19,8 @@ import {
 import { getSalesForDay } from '../services/sales';
 import { useAuth } from '../context/AuthContext';
 import { useBrandSellers } from '../hooks/useBrandSellers';
+import { DateField } from '../components/DateField';
+import { SelectField, optionsFromLabels } from '../components/SelectField';
 
 function parseDateInput(value: string): Date | null {
   if (!value) return null;
@@ -187,15 +189,7 @@ export function CajaRegisterMissingPage() {
       )}
 
       <form className="card" onSubmit={(e) => void handleSave(e)} style={{ marginTop: 16 }}>
-        <div className="field">
-          <label>Fecha</label>
-          <input
-            type="date"
-            value={dateStr}
-            onChange={(e) => setDateStr(e.target.value)}
-            required
-          />
-        </div>
+        <DateField label="Fecha" value={dateStr} onChange={setDateStr} required />
         <div className="field">
           <label>Caja cambio</label>
           <input
@@ -231,22 +225,14 @@ export function CajaRegisterMissingPage() {
             required
           />
         </div>
-        <div className="field">
-          <label>Quién cerró</label>
-          <select
-            className="select-input"
-            value={closedByName}
-            onChange={(e) => setClosedByName(e.target.value)}
-            required
-          >
-            <option value="">Seleccioná…</option>
-            {sellers.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <SelectField
+          label="Quién cerró"
+          value={closedByName}
+          onChange={setClosedByName}
+          placeholder="Seleccioná…"
+          required
+          options={optionsFromLabels(sellers)}
+        />
 
         <hr style={{ border: 0, borderTop: '1px solid var(--border)', margin: '16px 0' }} />
 
@@ -260,22 +246,14 @@ export function CajaRegisterMissingPage() {
           />
         </div>
         {retiroNum > 0 && (
-          <div className="field">
-            <label>Quién retiró</label>
-            <select
-              className="select-input"
-              value={retiroByName}
-              onChange={(e) => setRetiroByName(e.target.value)}
-              required
-            >
-              <option value="">Seleccioná…</option>
-              {sellers.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </div>
+          <SelectField
+            label="Quién retiró"
+            value={retiroByName}
+            onChange={setRetiroByName}
+            placeholder="Seleccioná…"
+            required
+            options={optionsFromLabels(sellers)}
+          />
         )}
 
         <p className="muted">

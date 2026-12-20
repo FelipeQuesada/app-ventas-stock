@@ -20,7 +20,7 @@ import { colors, spacing, typography, radius } from '@/constants/theme';
 
 export default function ProfileScreen() {
   const { user, profile } = useAuth();
-  const { brand, isBrandAdmin, limits } = useBrand();
+  const { brand, isBrandAdmin, isSuperAdmin, limits, exitBrand } = useBrand();
   const router = useRouter();
   const [showPasswordForm, setShowPasswordForm] = useState(false);
   const [historialOpen, setHistorialOpen] = useState(false);
@@ -155,14 +155,42 @@ export default function ProfileScreen() {
         <Card style={styles.section}>
           <Text style={styles.sectionTitle}>Panel admin</Text>
           <MenuItem
+            icon="admin-panel-settings"
+            label="Abrir panel admin"
+            onPress={() => router.push('/admin')}
+          />
+          <MenuItem
+            icon="receipt-long"
+            label="Ventas con factura"
+            onPress={() => router.push('/admin-invoices')}
+          />
+          <MenuItem
+            icon="store"
+            label="Sucursales"
+            onPress={() => router.push('/admin-branches')}
+          />
+          <MenuItem
             icon="storefront"
             label="Mi marca"
             onPress={() => router.push('/brand-settings')}
           />
           <MenuItem
-            icon="admin-panel-settings"
+            icon="people"
             label="Usuarios y auditoría"
             onPress={() => router.push('/users')}
+          />
+        </Card>
+      ) : null}
+
+      {isSuperAdmin ? (
+        <Card style={styles.section}>
+          <Text style={styles.sectionTitle}>Plataforma</Text>
+          <MenuItem
+            icon="apartment"
+            label="Volver al panel de plataforma"
+            onPress={() => {
+              void exitBrand().then(() => router.replace('/platform'));
+            }}
           />
         </Card>
       ) : null}

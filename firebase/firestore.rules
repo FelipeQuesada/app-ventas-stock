@@ -35,11 +35,19 @@ service cloud.firestore {
       return authEmailIsSuperAdmin() || profileIsSuperAdmin();
     }
 
+    function profilePending() {
+      return ownData().get('pendingApproval', false) == true;
+    }
+
+    function profileActive() {
+      return ownData().get('active', true) != false;
+    }
+
     function isBrandAdmin() {
       return isSuperAdmin()
         || (hasOwnProfile()
-          && ownData().pendingApproval != true
-          && ownData().active != false
+          && !profilePending()
+          && profileActive()
           && (ownData().role == 'admin' || ownData().role == 'owner'));
     }
 
@@ -108,8 +116,8 @@ service cloud.firestore {
     function isActiveMember() {
       return isSuperAdmin()
         || (hasOwnProfile()
-          && ownData().pendingApproval != true
-          && ownData().active != false);
+          && !profilePending()
+          && profileActive());
     }
 
     /**

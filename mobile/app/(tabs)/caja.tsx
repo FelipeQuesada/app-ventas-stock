@@ -68,8 +68,9 @@ export default function CajaScreen() {
   const { sellers } = useBrandSellers();
   const router = useRouter();
   const { user, profile } = useAuth();
-  const { brand } = useBrand();
-  const isAdmin = profile?.role === 'admin' || profile?.role === 'owner';
+  const { brand, isBrandAdmin } = useBrand();
+  const activeBrandId = brand?.id || profile?.brandId || null;
+  const isAdmin = isBrandAdmin;
   const cajaWhatsapp =
     brand?.whatsapp?.trim() || brand?.phone?.trim() || CAJA_WHATSAPP_PHONE;
   const today = new Date();
@@ -99,7 +100,7 @@ export default function CajaScreen() {
   const canMarkNoMovement = cashSales === 0;
 
   const loadData = useCallback(async () => {
-    if (!profile?.brandId) {
+    if (!activeBrandId) {
       setLoading(false);
       setRefreshing(false);
       return;
@@ -117,10 +118,10 @@ export default function CajaScreen() {
       setSinMovimiento(todayCaja?.sinMovimiento === true);
       if (todayCaja?.closedByName) setClosedByName(todayCaja.closedByName);
 
-      if ((profile?.role === 'admin' || profile?.role === 'owner') && user) {
+      if (isBrandAdmin && user) {
         const central = await getOrCreateCajaCentral({
           userId: user.uid,
-          userName: profile.name,
+          userName: profile?.name,
         });
         setCentralBalance(central.balance);
       }
@@ -131,13 +132,13 @@ export default function CajaScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [profile?.brandId, profile?.role, profile?.name, user]);
+  }, [activeBrandId, isBrandAdmin, profile?.name, user]);
 
   useFocusEffect(
     useCallback(() => {
-      if (!profile?.brandId) return;
+      if (!activeBrandId) return;
       loadData();
-    }, [loadData, profile?.brandId])
+    }, [loadData, activeBrandId])
   );
 
   const offerShareMessage = (title: string, message: string) => {

@@ -89,6 +89,7 @@ export default function StatisticsScreen() {
   const { profile } = useAuth();
   const { brand, limits } = useBrand();
   const isAdvance = isAdvanceBrand(brand?.id);
+  const activeBrandId = brand?.id || profile?.brandId || null;
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -99,7 +100,7 @@ export default function StatisticsScreen() {
   const [pdfPreview, setPdfPreview] = useState<PdfPreviewState>(null);
 
   const loadData = useCallback(async () => {
-    if (!profile?.brandId) {
+    if (!activeBrandId) {
       setLoading(false);
       setRefreshing(false);
       return;
@@ -115,17 +116,17 @@ export default function StatisticsScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [profile?.brandId]);
+  }, [activeBrandId]);
 
   useFocusEffect(
     useCallback(() => {
-      if (!profile?.brandId) return;
+      if (!activeBrandId) return;
       if (!limits.statistics || !canOpenStatistics(profile?.role)) {
         router.replace('/(tabs)');
         return;
       }
       loadData();
-    }, [loadData, profile?.brandId, profile?.role, limits.statistics, router])
+    }, [loadData, activeBrandId, profile?.role, limits.statistics, router])
   );
 
   const filtered = useMemo(

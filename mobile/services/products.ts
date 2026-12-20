@@ -71,13 +71,13 @@ export function subscribeProducts(
     (snap) => {
       onData(snap.docs.map((d) => mapProduct(d.id, d.data())));
     },
-    async () => {
-      // Fallback si falta índice o docs legacy sin brandId
+    async (error) => {
+      // Fallback si falta índice, el listener se corta o docs legacy sin brandId
       try {
         const docs = await listByBrand(COLLECTION, [orderBy('name')]);
         onData(docs.map((d) => mapProduct(d.id, d.data())));
-      } catch (error) {
-        onError?.(error as Error);
+      } catch (fallbackError) {
+        onError?.((fallbackError as Error) || error);
       }
     }
   );

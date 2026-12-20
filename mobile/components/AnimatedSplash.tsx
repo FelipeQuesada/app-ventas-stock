@@ -8,9 +8,18 @@ export function AnimatedSplash({ onDone }: { onDone: () => void }) {
   const textOpacity = useRef(new Animated.Value(0)).current;
   const textShift = useRef(new Animated.Value(16)).current;
   const screenOpacity = useRef(new Animated.Value(1)).current;
+  const onDoneRef = useRef(onDone);
+  const finishedRef = useRef(false);
+  onDoneRef.current = onDone;
 
   useEffect(() => {
-    Animated.sequence([
+    const finish = () => {
+      if (finishedRef.current) return;
+      finishedRef.current = true;
+      onDoneRef.current();
+    };
+
+    const animation = Animated.sequence([
       Animated.parallel([
         Animated.spring(logoScale, { toValue: 1, friction: 6, tension: 70, useNativeDriver: true }),
         Animated.timing(logoOpacity, { toValue: 1, duration: 280, useNativeDriver: true }),
@@ -22,10 +31,16 @@ export function AnimatedSplash({ onDone }: { onDone: () => void }) {
       ]),
       Animated.delay(520),
       Animated.timing(screenOpacity, { toValue: 0, duration: 280, useNativeDriver: true }),
-    ]).start(({ finished }) => {
-      if (finished) onDone();
-    });
-  }, [logoOpacity, logoScale, onDone, plusScale, screenOpacity, textOpacity, textShift]);
+    ]);
+
+    animation.start(() => finish());
+    const fallback = setTimeout(finish, 2800);
+
+    return () => {
+      animation.stop();
+      clearTimeout(fallback);
+    };
+  }, [logoOpacity, logoScale, plusScale, screenOpacity, textOpacity, textShift]);
 
   return (
     <Animated.View style={[styles.screen, { opacity: screenOpacity }]}>

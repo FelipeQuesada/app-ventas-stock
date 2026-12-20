@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { useAuth } from '@/context/AuthContext';
 import { useBrand } from '@/context/BrandContext';
 import { colors, radius, spacing, typography } from '@/constants/theme';
+import { useBottomInset } from '@/hooks/useBottomInset';
 
 const NEW_ACCOUNT_MS = 60 * 24 * 60 * 60 * 1000;
 const tourListeners = new Set<() => void>();
@@ -39,6 +40,7 @@ type TourStep = {
 export function FirstVisitTour() {
   const { user, profile } = useAuth();
   const { limits, isBrandAdmin } = useBrand();
+  const bottomInset = useBottomInset();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(0);
@@ -143,12 +145,13 @@ export function FirstVisitTour() {
   }
 
   if (!open) return null;
-  const step = steps[index];
+  const step = steps[index] ?? steps[0];
+  if (!step) return null;
   const last = index >= steps.length - 1;
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={() => void finish()}>
-      <View style={styles.overlay}>
+      <View style={[styles.overlay, { paddingBottom: spacing.md + bottomInset }]}>
         <View style={styles.card}>
           <Text style={styles.progress}>
             {index + 1} / {steps.length}

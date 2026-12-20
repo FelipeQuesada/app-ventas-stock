@@ -9,7 +9,6 @@ import {
 import { Link, useRouter } from 'expo-router';
 import { Logo } from '@/components/Logo';
 import { AuthScreen } from '@/components/AuthScreen';
-import { GoogleSignInButton } from '@/components/GoogleSignInButton';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { registerBrandOwner, getAuthErrorMessage } from '@/services/auth';
@@ -101,8 +100,8 @@ export default function RegisterScreen() {
                 />
                 {googleSession ? (
                   <Text style={styles.subtitle}>
-                    Google confirmó {user?.email}. Completá el nombre de tu marca y, en el paso
-                    siguiente, los datos del negocio.
+                    La cuenta {user?.email} ya está creada. Completá el nombre de tu marca y, en el
+                    paso siguiente, los datos del negocio.
                   </Text>
                 ) : (
                   <>
@@ -136,7 +135,6 @@ export default function RegisterScreen() {
                   <Text style={styles.checkText}>Acepto los términos de uso de Control+</Text>
                 </TouchableOpacity>
                 <Button title="Continuar" onPress={goStep2} size="lg" style={styles.btn} />
-                {!googleSession ? <GoogleSignInButton /> : null}
               </>
             ) : (
               <>

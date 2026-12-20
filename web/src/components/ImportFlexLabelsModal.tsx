@@ -14,6 +14,7 @@ import {
 } from '@advance-coat/shared';
 import { isFlexImportFile, parseFlexLabelsFiles } from '../services/importFlexLabels';
 import { addFlexShipmentsBatch } from '../services/flex';
+import { SelectField, optionsFromLabels } from './SelectField';
 
 interface ImportFlexLabelsModalProps {
   open: boolean;
@@ -376,24 +377,18 @@ export function ImportFlexLabelsModal({
                             {!label.date ? ' · sin fecha FLEX' : ''}
                           </div>
                           {label.date ? (
-                            <select
-                              className="input"
-                              style={{ marginTop: 8 }}
+                            <SelectField
+                              className="select-field-flush"
                               value={overrides[label.pageIndex] ?? ''}
-                              onChange={(e) =>
+                              onChange={(next) =>
                                 setOverrides((prev) => ({
                                   ...prev,
-                                  [label.pageIndex]: e.target.value,
+                                  [label.pageIndex]: next,
                                 }))
                               }
-                            >
-                              <option value="">Asignar lugar…</option>
-                              {FLEX_ALL_LOCALITIES.map((loc) => (
-                                <option key={loc} value={loc}>
-                                  {loc}
-                                </option>
-                              ))}
-                            </select>
+                              placeholder="Asignar lugar…"
+                              options={optionsFromLabels([...FLEX_ALL_LOCALITIES])}
+                            />
                           ) : (
                             <p className="muted" style={{ margin: '8px 0 0', fontSize: 12 }}>
                               No se pudo leer la fecha de esta etiqueta

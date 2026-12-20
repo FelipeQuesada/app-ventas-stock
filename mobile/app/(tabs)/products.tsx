@@ -11,6 +11,7 @@ import { EmptyState, LoadingScreen } from '@/components/ui/EmptyState';
 import { getProducts, subscribeProducts } from '@/services/products';
 import { getSales } from '@/services/sales';
 import { useAuth } from '@/context/AuthContext';
+import { useBrand } from '@/context/BrandContext';
 import { useCart } from '@/context/CartContext';
 import { Product, Sale } from '@/types';
 import {
@@ -24,6 +25,8 @@ import { colors, radius, spacing, typography } from '@/constants/theme';
 export default function ProductsScreen() {
   const router = useRouter();
   const { profile } = useAuth();
+  const { brand } = useBrand();
+  const activeBrandId = brand?.id || profile?.brandId || null;
   const { addProduct, count } = useCart();
   const [products, setProducts] = useState<Product[]>([]);
   const [sales, setSales] = useState<Sale[]>([]);
@@ -35,7 +38,7 @@ export default function ProductsScreen() {
   const [importVisible, setImportVisible] = useState(false);
 
   const loadProducts = useCallback(async () => {
-    if (!profile?.brandId) {
+    if (!activeBrandId) {
       setLoading(false);
       return;
     }
@@ -52,11 +55,11 @@ export default function ProductsScreen() {
     } finally {
       setLoading(false);
     }
-  }, [profile?.brandId]);
+  }, [activeBrandId]);
 
   useFocusEffect(
     useCallback(() => {
-      if (!profile?.brandId) return;
+      if (!activeBrandId) return;
       loadProducts();
       const unsubscribe = subscribeProducts(
         (data) => {
@@ -68,7 +71,7 @@ export default function ProductsScreen() {
         }
       );
       return () => unsubscribe();
-    }, [loadProducts, profile?.brandId])
+    }, [loadProducts, activeBrandId])
   );
 
   const salesCounts = useMemo(() => getProductSalesCounts(sales), [sales]);

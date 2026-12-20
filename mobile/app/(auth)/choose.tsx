@@ -19,8 +19,8 @@ export default function ChooseAccountScreen() {
         <Logo size="lg" />
         <Text style={styles.title}>¿Cómo vas a usar Control+?</Text>
         <Text style={styles.subtitle}>
-          Google confirmó {user?.email ?? 'tu email'}. La cuenta queda creada, pero todavía tenés que
-          completar el alta.
+          La cuenta {user?.email ?? 'de este email'} ya está creada, pero todavía tenés que completar
+          el alta.
         </Text>
         <Button
           title="Soy dueño: completar datos de mi marca"

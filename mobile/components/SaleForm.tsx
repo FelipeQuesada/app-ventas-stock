@@ -73,6 +73,7 @@ interface SaleFormProps {
 export function SaleForm({ mode, saleId }: SaleFormProps) {
   const { user, profile } = useAuth();
   const { brand, limits } = useBrand();
+  const activeBrandId = brand?.id || profile?.brandId || null;
   const { sellers } = useBrandSellers();
   const cart = useCart();
   const router = useRouter();
@@ -149,7 +150,7 @@ export function SaleForm({ mode, saleId }: SaleFormProps) {
   }, [canDualPayment, paymentMode]);
 
   const loadProducts = useCallback(async () => {
-    if (!profile?.brandId) return [] as typeof products;
+    if (!activeBrandId) return [] as typeof products;
     const [productsData, salesData] = await Promise.all([
       getProducts(),
       getSales().catch((error) => {
@@ -160,7 +161,7 @@ export function SaleForm({ mode, saleId }: SaleFormProps) {
     setProducts(productsData);
     setSales(salesData);
     return productsData;
-  }, [profile?.brandId]);
+  }, [activeBrandId]);
 
   useEffect(() => {
     if (!isEdit || !saleId) return;
@@ -267,7 +268,7 @@ export function SaleForm({ mode, saleId }: SaleFormProps) {
 
   useFocusEffect(
     useCallback(() => {
-      if (!profile?.brandId) return;
+      if (!activeBrandId) return;
       if (!isEdit) {
         loadProducts().catch(() => {
           showAlert('Error', 'No se pudieron cargar los productos');
@@ -288,7 +289,7 @@ export function SaleForm({ mode, saleId }: SaleFormProps) {
           }
         })
         .catch(() => undefined);
-    }, [isEdit, loadProducts, profile?.brandId])
+    }, [isEdit, loadProducts, activeBrandId])
   );
 
   const getAvailableStock = useCallback(
