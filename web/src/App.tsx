@@ -10,6 +10,7 @@ import { RegisterPage } from './pages/RegisterPage';
 import { CheckoutPage } from './pages/CheckoutPage';
 import { PagoRetornoPage } from './pages/PagoRetornoPage';
 import { JoinPage } from './pages/JoinPage';
+import { CompleteAccountPage } from './pages/CompleteAccountPage';
 import { LandingPage } from './pages/LandingPage';
 import { PresentationPage } from './pages/PresentationPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -58,6 +59,7 @@ export default function App() {
               <Route path="/checkout" element={<CheckoutPage />} />
               <Route path="/pago/retorno" element={<PagoRetornoPage />} />
               <Route path="/join" element={<JoinPage />} />
+              <Route path="/completar-cuenta" element={<CompleteAccountPage />} />
               <Route path="/admin/setup" element={<Navigate to="/login" replace />} />
 
               <Route element={<PlatformGate />}>

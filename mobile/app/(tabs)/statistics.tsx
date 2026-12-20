@@ -99,6 +99,11 @@ export default function StatisticsScreen() {
   const [pdfPreview, setPdfPreview] = useState<PdfPreviewState>(null);
 
   const loadData = useCallback(async () => {
+    if (!profile?.brandId) {
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
     try {
       const [salesData, productsData] = await Promise.all([getSales(), getProducts()]);
       setSales(salesData);
@@ -110,16 +115,17 @@ export default function StatisticsScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [profile?.brandId]);
 
   useFocusEffect(
     useCallback(() => {
+      if (!profile?.brandId) return;
       if (!limits.statistics || !canOpenStatistics(profile?.role)) {
         router.replace('/(tabs)');
         return;
       }
       loadData();
-    }, [loadData, profile?.role, limits.statistics, router])
+    }, [loadData, profile?.brandId, profile?.role, limits.statistics, router])
   );
 
   const filtered = useMemo(

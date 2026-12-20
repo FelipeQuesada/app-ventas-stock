@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
+import { AuthScreen } from '@/components/AuthScreen';
 import { Logo } from '@/components/Logo';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/context/AuthContext';
@@ -24,7 +24,7 @@ export default function PendingApprovalScreen() {
   };
 
   return (
-    <LinearGradient colors={['#DBEAFE', '#F1F4F9']} style={styles.gradient}>
+    <AuthScreen>
       <View style={styles.card}>
         <Logo size="lg" />
         <Text style={styles.title}>Esperando aprobación</Text>
@@ -36,16 +36,11 @@ export default function PendingApprovalScreen() {
         <Button title="Ya me aprobaron · Actualizar" onPress={() => void handleRefresh()} />
         <Button title="Cerrar sesión" onPress={() => void handleLogout()} variant="outline" />
       </View>
-    </LinearGradient>
+    </AuthScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  gradient: {
-    flex: 1,
-    justifyContent: 'center',
-    padding: spacing.lg,
-  },
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,

@@ -2242,6 +2242,49 @@ table.data-table tr.caja-row-retiro:hover td {
   text-align: center;
 }
 
+.muted.register-footer-link,
+.register-footer-link-stack {
+  color: #334155;
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+.register-footer-link-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-top: 22px;
+}
+
+.register-footer-link-stack p {
+  margin: 0;
+}
+
+.register-footer-link a,
+.register-footer-link-stack a {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 520px) {
+  .muted.register-footer-link,
+  .register-footer-link-stack {
+    font-size: 16px;
+  }
+
+  .register-footer-link-stack a {
+    display: inline-block;
+    padding: 4px 0;
+  }
+}
+
+.google-btn {
+  width: 100%;
+  margin-top: 12px;
+}
+
 @media (min-width: 960px) {
   .register-page {
     grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);

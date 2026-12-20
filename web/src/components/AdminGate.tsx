@@ -6,7 +6,7 @@ import { AdminShell } from './AdminShell';
 
 export function AdminGate() {
   const { user, profile, loading } = useAuth();
-  const { brand, loading: brandLoading } = useBrand();
+  const { brand, loading: brandLoading, canWrite } = useBrand();
   const location = useLocation();
 
   if (loading || brandLoading) {
@@ -21,7 +21,19 @@ export function AdminGate() {
     return <Navigate to="/platform" replace />;
   }
 
+  if (!profile) {
+    return <Navigate to="/completar-cuenta" replace />;
+  }
+
+  if (profile.pendingApproval) {
+    return <Navigate to="/app" replace />;
+  }
+
   if (!isBrandAdminRole(profile?.role) && !isSuperAdminRole(profile?.role)) {
+    return <Navigate to="/app" replace />;
+  }
+
+  if (!canWrite && !brand?.billingExempt && !isSuperAdminRole(profile.role)) {
     return <Navigate to="/app" replace />;
   }
 

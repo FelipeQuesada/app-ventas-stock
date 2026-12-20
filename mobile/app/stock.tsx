@@ -29,6 +29,10 @@ export default function StockScreen() {
   const errorShown = useRef(false);
 
   useEffect(() => {
+    if (!profile?.brandId) {
+      setLoading(false);
+      return;
+    }
     const unsubscribe = subscribeProducts(
       (data) => {
         setProducts(data);
@@ -44,7 +48,7 @@ export default function StockScreen() {
       }
     );
     return unsubscribe;
-  }, []);
+  }, [profile?.brandId]);
 
   const categories = useMemo(
     () => [...new Set(products.map((product) => product.category).filter(Boolean))].sort(),

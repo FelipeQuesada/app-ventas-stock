@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Eye, EyeOff, ArrowLeft } from 'lucide-react';
 import { isValidCuitCuil } from '@advance-coat/shared';
 import { useAuth } from '../context/AuthContext';
-import { getAuthErrorMessage, registerBrandOwner } from '../services/auth';
+import { getAuthErrorMessage, registerBrandOwner, signInWithGoogle } from '../services/auth';
 
 type Step = 1 | 2;
 
@@ -39,6 +39,7 @@ export function RegisterPage() {
     return <Navigate to={`/checkout?plan=${paidPlan}`} replace />;
   }
   if (user && profile?.brandId) return <Navigate to="/app" replace />;
+  const googleSession = Boolean(user?.email && !profile);
 
   function goNextFromStep1(e: React.FormEvent) {
     e.preventDefault();
@@ -47,11 +48,11 @@ export function RegisterPage() {
       setError('Ingresá el nombre de tu marca.');
       return;
     }
-    if (!email.trim()) {
+    if (!googleSession && !email.trim()) {
       setError('Ingresá un email válido.');
       return;
     }
-    if (password.length < 6) {
+    if (!googleSession && password.length < 6) {
       setError('La contraseña debe tener al menos 6 caracteres.');
       return;
     }
@@ -78,7 +79,7 @@ export function RegisterPage() {
     setSubmitting(true);
     try {
       await registerBrandOwner({
-        email,
+        email: googleSession ? user?.email || email : email,
         password,
         ownerName,
         brandName,
@@ -158,42 +159,51 @@ export function RegisterPage() {
                   />
                 </div>
 
-                <div className="field">
-                  <label htmlFor="email">E-mail</label>
-                  <input
-                    id="email"
-                    type="email"
-                    autoComplete="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="nombre@ejemplo.com"
-                    required
-                  />
-                </div>
+                {googleSession ? (
+                  <p className="subtitle">
+                    Google confirmó {user?.email}. Completá el nombre de tu marca y, en el paso
+                    siguiente, los datos del negocio.
+                  </p>
+                ) : (
+                  <>
+                    <div className="field">
+                      <label htmlFor="email">E-mail</label>
+                      <input
+                        id="email"
+                        type="email"
+                        autoComplete="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="nombre@ejemplo.com"
+                        required
+                      />
+                    </div>
 
-                <div className="field">
-                  <label htmlFor="password">Contraseña</label>
-                  <div className="password-field">
-                    <input
-                      id="password"
-                      type={showPassword ? 'text' : 'password'}
-                      autoComplete="new-password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Definí tu contraseña"
-                      required
-                      minLength={6}
-                    />
-                    <button
-                      type="button"
-                      className="password-toggle"
-                      onClick={() => setShowPassword((v) => !v)}
-                      aria-label={showPassword ? 'Ocultar' : 'Mostrar'}
-                    >
-                      {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                    </button>
-                  </div>
-                </div>
+                    <div className="field">
+                      <label htmlFor="password">Contraseña</label>
+                      <div className="password-field">
+                        <input
+                          id="password"
+                          type={showPassword ? 'text' : 'password'}
+                          autoComplete="new-password"
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          placeholder="Definí tu contraseña"
+                          required
+                          minLength={6}
+                        />
+                        <button
+                          type="button"
+                          className="password-toggle"
+                          onClick={() => setShowPassword((v) => !v)}
+                          aria-label={showPassword ? 'Ocultar' : 'Mostrar'}
+                        >
+                          {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
 
                 <label className="register-check">
                   <input
@@ -209,6 +219,25 @@ export function RegisterPage() {
                 <button className="btn btn-primary" type="submit" style={{ width: '100%' }}>
                   Continuar
                 </button>
+                {!googleSession && (
+                  <button
+                    className="btn btn-secondary google-btn"
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => {
+                      setError('');
+                      setSubmitting(true);
+                      void signInWithGoogle()
+                        .then(({ profile: nextProfile }) => {
+                          if (nextProfile?.brandId) navigate('/app', { replace: true });
+                        })
+                        .catch((err) => setError(getAuthErrorMessage(err)))
+                        .finally(() => setSubmitting(false));
+                    }}
+                  >
+                    Continuar con Google
+                  </button>
+                )}
               </motion.form>
             )}
 

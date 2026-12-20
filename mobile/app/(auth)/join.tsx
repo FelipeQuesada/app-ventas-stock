@@ -1,16 +1,9 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  Alert,
-} from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { View, Text, StyleSheet, Alert } from 'react-native';
 import { Link, useRouter } from 'expo-router';
 import { Logo } from '@/components/Logo';
+import { AuthScreen } from '@/components/AuthScreen';
+import { GoogleSignInButton } from '@/components/GoogleSignInButton';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import {
@@ -22,22 +15,29 @@ import { colors, spacing, typography, radius, shadows } from '@/constants/theme'
 
 export default function JoinScreen() {
   const router = useRouter();
-  const { refreshProfile } = useAuth();
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const { user, refreshProfile } = useAuth();
+  const [name, setName] = useState(user?.displayName ?? '');
+  const [email, setEmail] = useState(user?.email ?? '');
   const [password, setPassword] = useState('');
   const [inviteCode, setInviteCode] = useState('');
   const [loading, setLoading] = useState(false);
+  const googleSession = Boolean(user?.email);
 
   const handleJoin = async () => {
-    if (!name.trim() || !email.trim() || password.length < 6 || inviteCode.trim().length < 4) {
-      Alert.alert('Faltan datos', 'Completá nombre, email, contraseña (mín. 6) y el código de marca');
+    const resolvedEmail = (googleSession ? user?.email : email) ?? '';
+    if (!name.trim() || !resolvedEmail.trim() || (!googleSession && password.length < 6) || inviteCode.trim().length < 4) {
+      Alert.alert(
+        'Faltan datos',
+        googleSession
+          ? 'Completá tu nombre y el código de marca'
+          : 'Completá nombre, email, contraseña (mín. 6) y el código de marca'
+      );
       return;
     }
     setLoading(true);
     try {
       const result = await registerEmployeeWithInviteCode({
-        email,
+        email: resolvedEmail,
         password,
         name,
         inviteCode,
@@ -57,24 +57,16 @@ export default function JoinScreen() {
   };
 
   return (
-    <LinearGradient
-      colors={['#DBEAFE', '#F1F4F9', '#E0E7FF']}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={styles.gradient}
-    >
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
-        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <View style={styles.card}>
-            <Logo size="lg" />
-            <Text style={styles.title}>Sumarme a una marca</Text>
-            <Text style={styles.subtitle}>
-              Pedile el código a tu administrador. Quedás pendiente hasta que te aprueben.
-            </Text>
-            <Input label="Tu nombre" value={name} onChangeText={setName} placeholder="Nombre" />
+    <AuthScreen>
+      <View style={styles.card}>
+        <Logo size="lg" />
+        <Text style={styles.title}>Sumarme a una marca</Text>
+        <Text style={styles.subtitle}>
+          Pedile el código a tu administrador. Quedás pendiente hasta que te aprueben.
+        </Text>
+        <Input label="Tu nombre" value={name} onChangeText={setName} placeholder="Nombre" />
+        {!googleSession ? (
+          <>
             <Input
               label="Email"
               value={email}
@@ -89,32 +81,36 @@ export default function JoinScreen() {
               secureTextEntry
               placeholder="Mínimo 6 caracteres"
             />
-            <Input
-              label="Código de marca"
-              value={inviteCode}
-              onChangeText={(t) => setInviteCode(t.toUpperCase())}
-              autoCapitalize="characters"
-              placeholder="Ej. K7M2QX"
-            />
-            <Button title="Enviar solicitud" onPress={() => void handleJoin()} loading={loading} />
-            <Link href="/(auth)/login" asChild>
-              <Text style={styles.link}>Ya tengo cuenta · Iniciar sesión</Text>
-            </Link>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </LinearGradient>
+          </>
+        ) : (
+          <Text style={styles.subtitle}>
+            Google confirmó {user?.email}. Igual tenés que poner el código de tu marca.
+          </Text>
+        )}
+        <Input
+          label="Código de marca"
+          value={inviteCode}
+          onChangeText={(t) => setInviteCode(t.toUpperCase())}
+          autoCapitalize="characters"
+          placeholder="Ej. K7M2QX"
+        />
+        <Button title="Enviar solicitud" onPress={() => void handleJoin()} loading={loading} />
+        {!googleSession ? <GoogleSignInButton /> : null}
+        {googleSession ? (
+          <Link href="/(auth)/register" asChild>
+            <Text style={styles.link}>Soy dueño · Completar datos de mi marca</Text>
+          </Link>
+        ) : (
+          <Link href="/(auth)/login" asChild>
+            <Text style={styles.link}>Ya tengo cuenta · Iniciar sesión</Text>
+          </Link>
+        )}
+      </View>
+    </AuthScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  gradient: { flex: 1 },
-  flex: { flex: 1 },
-  scroll: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    padding: spacing.lg,
-  },
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
@@ -139,5 +135,6 @@ const styles = StyleSheet.create({
     color: colors.primary,
     fontWeight: '600',
     marginTop: spacing.sm,
+    paddingBottom: spacing.sm,
   },
 });

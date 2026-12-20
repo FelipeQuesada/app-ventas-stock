@@ -72,7 +72,13 @@ export default function SalesListScreen() {
   const [ticketSale, setTicketSale] = useState<Sale | null>(null);
   const [pdfPreview, setPdfPreview] = useState<PdfPreviewState>(null);
 
+  const canDelete = profile?.role === 'admin' || profile?.role === 'owner' || profile?.role === 'super_admin';
+
   const loadSales = useCallback(async () => {
+    if (!profile?.brandId) {
+      setLoading(false);
+      return;
+    }
     try {
       const [data, productsData] = await Promise.all([getSales(), getProducts()]);
       setSales(data);
@@ -83,12 +89,13 @@ export default function SalesListScreen() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [profile?.brandId]);
 
   useFocusEffect(
     useCallback(() => {
+      if (!profile?.brandId) return;
       loadSales();
-    }, [loadSales])
+    }, [loadSales, profile?.brandId])
   );
 
   const periodSales = useMemo(
@@ -314,7 +321,7 @@ export default function SalesListScreen() {
             sale={item}
             onPress={() => setSelectedSale(item)}
             onEdit={() => router.push(`/sale/${item.id}`)}
-            onDelete={() => handleDelete(item)}
+            onDelete={canDelete ? () => handleDelete(item) : undefined}
           />
         )}
         contentContainerStyle={styles.list}
@@ -421,12 +428,14 @@ export default function SalesListScreen() {
                     }}
                     style={styles.editAction}
                   />
-                  <Button
-                    title="Eliminar"
-                    variant="outline"
-                    onPress={() => handleDelete(selectedSale)}
-                    style={styles.deleteAction}
-                  />
+                  {canDelete ? (
+                    <Button
+                      title="Eliminar"
+                      variant="outline"
+                      onPress={() => handleDelete(selectedSale)}
+                      style={styles.deleteAction}
+                    />
+                  ) : null}
                 </View>
               </>
             )}

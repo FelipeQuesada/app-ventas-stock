@@ -99,6 +99,11 @@ export default function CajaScreen() {
   const canMarkNoMovement = cashSales === 0;
 
   const loadData = useCallback(async () => {
+    if (!profile?.brandId) {
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
     try {
       const [sales, todayCaja, previousCambio] = await Promise.all([
         getSales(),
@@ -126,12 +131,13 @@ export default function CajaScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [profile?.role, profile?.name, user]);
+  }, [profile?.brandId, profile?.role, profile?.name, user]);
 
   useFocusEffect(
     useCallback(() => {
+      if (!profile?.brandId) return;
       loadData();
-    }, [loadData])
+    }, [loadData, profile?.brandId])
   );
 
   const offerShareMessage = (title: string, message: string) => {

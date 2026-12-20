@@ -1,6 +1,10 @@
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
+  GoogleAuthProvider,
   signOut,
   sendPasswordResetEmail,
   sendEmailVerification,
@@ -71,6 +75,17 @@ export function getAuthErrorMessage(error: unknown): string {
     case 'auth/brand-suspended':
     case 'auth/owner-password-mismatch':
       return message || 'Tu usuario no tiene acceso. Contactá al administrador.';
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+      return 'Cerraste el ingreso con Google.';
+    case 'auth/popup-blocked':
+      return 'El navegador bloqueó la ventana de Google. Permití ventanas emergentes e intentá de nuevo.';
+    case 'auth/unauthorized-domain':
+      return 'Este dominio todavía no está autorizado para entrar con Google.';
+    case 'auth/operation-not-allowed':
+      return 'El ingreso con Google todavía no está activado.';
+    case 'auth/account-exists-with-different-credential':
+      return 'Ese email ya tiene una cuenta con contraseña. Iniciá sesión con email y contraseña.';
     case 'auth/too-many-requests':
       return 'Demasiados intentos fallidos. Esperá unos minutos y probá de nuevo.';
     default:
@@ -118,6 +133,7 @@ export async function signIn(email: string, password: string) {
   let profile: UserProfile | null;
   try {
     profile = await getUserProfile(result.user.uid);
+    if (!profile) profile = await repairOwnerProfileIfMissing(result.user);
   } catch (err) {
     await signOut(auth);
     throw err;
@@ -209,6 +225,58 @@ export async function signIn(email: string, password: string) {
   }
 
   return result.user;
+}
+
+async function finishGoogleSession(user: User) {
+  let profile = await getUserProfile(user.uid);
+  if (!profile) profile = await repairOwnerProfileIfMissing(user);
+  if (!profile && isSuperAdminEmail(user.email)) {
+    await setDoc(doc(db, 'users', user.uid), {
+      email: user.email,
+      name: user.displayName || 'Super Admin',
+      role: 'super_admin',
+      brandId: null,
+      active: true,
+      createdAt: serverTimestamp(),
+    });
+    profile = await getUserProfile(user.uid);
+  }
+
+  if (profile?.active === false && !profile.pendingApproval) {
+    await signOut(auth);
+    throw accessError('auth/user-disabled-app', 'Tu usuario está desactivado.');
+  }
+
+  return { user, profile };
+}
+
+function googleProvider() {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  return provider;
+}
+
+/** Entra con Google. Si todavía no tiene marca, deja la sesión para completar el alta. */
+export async function signInWithGoogle() {
+  const provider = googleProvider();
+  try {
+    const result = await signInWithPopup(auth, provider);
+    return finishGoogleSession(result.user);
+  } catch (err) {
+    const code = (err as { code?: string })?.code;
+    if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+      await signInWithRedirect(auth, provider);
+      return { user: auth.currentUser, profile: null };
+    }
+    throw err;
+  }
+}
+
+/** Completa el ingreso si Google volvió por redirección. */
+export async function completeGoogleRedirect() {
+  const result = await getRedirectResult(auth);
+  if (!result?.user) return null;
+  return finishGoogleSession(result.user);
 }
 
 export async function signOutUser() {

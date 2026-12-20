@@ -3,15 +3,13 @@ import {
   View,
   Text,
   StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
   Alert,
   TouchableOpacity,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Link, useRouter } from 'expo-router';
 import { Logo } from '@/components/Logo';
+import { AuthScreen } from '@/components/AuthScreen';
+import { GoogleSignInButton } from '@/components/GoogleSignInButton';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { registerBrandOwner, getAuthErrorMessage } from '@/services/auth';
@@ -22,7 +20,8 @@ type Step = 1 | 2;
 
 export default function RegisterScreen() {
   const router = useRouter();
-  const { refreshProfile } = useAuth();
+  const { user, refreshProfile } = useAuth();
+  const googleSession = Boolean(user?.email);
   const [step, setStep] = useState<Step>(1);
   const [brandName, setBrandName] = useState('');
   const [email, setEmail] = useState('');
@@ -38,11 +37,11 @@ export default function RegisterScreen() {
       Alert.alert('Falta el nombre', 'Ingresá el nombre de tu marca');
       return;
     }
-    if (!email.trim()) {
+    if (!googleSession && !email.trim()) {
       Alert.alert('Falta el email', 'Ingresá un email válido');
       return;
     }
-    if (password.length < 6) {
+    if (!googleSession && password.length < 6) {
       Alert.alert('Contraseña corta', 'Mínimo 6 caracteres');
       return;
     }
@@ -61,7 +60,7 @@ export default function RegisterScreen() {
     setLoading(true);
     try {
       await registerBrandOwner({
-        email,
+        email: googleSession ? user?.email || email : email,
         password,
         ownerName,
         brandName,
@@ -79,17 +78,7 @@ export default function RegisterScreen() {
   };
 
   return (
-    <LinearGradient
-      colors={['#DBEAFE', '#F1F4F9', '#E0E7FF']}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={styles.gradient}
-    >
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
-        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+    <AuthScreen>
           <View style={styles.card}>
             <Logo size="lg" tagline={null} />
             <View style={styles.progress}>
@@ -110,23 +99,32 @@ export default function RegisterScreen() {
                   onChangeText={setBrandName}
                   placeholder="Ejemplo: Mi Kiosco"
                 />
-                <Input
-                  label="E-mail"
-                  value={email}
-                  onChangeText={setEmail}
-                  placeholder="nombre@ejemplo.com"
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  autoComplete="email"
-                />
-                <Input
-                  label="Contraseña"
-                  value={password}
-                  onChangeText={setPassword}
-                  placeholder="Mínimo 6 caracteres"
-                  secureTextEntry
-                  autoComplete="password-new"
-                />
+                {googleSession ? (
+                  <Text style={styles.subtitle}>
+                    Google confirmó {user?.email}. Completá el nombre de tu marca y, en el paso
+                    siguiente, los datos del negocio.
+                  </Text>
+                ) : (
+                  <>
+                    <Input
+                      label="E-mail"
+                      value={email}
+                      onChangeText={setEmail}
+                      placeholder="nombre@ejemplo.com"
+                      keyboardType="email-address"
+                      autoCapitalize="none"
+                      autoComplete="email"
+                    />
+                    <Input
+                      label="Contraseña"
+                      value={password}
+                      onChangeText={setPassword}
+                      placeholder="Mínimo 6 caracteres"
+                      secureTextEntry
+                      autoComplete="password-new"
+                    />
+                  </>
+                )}
                 <TouchableOpacity
                   style={styles.checkRow}
                   onPress={() => setAccepted((v) => !v)}
@@ -138,6 +136,7 @@ export default function RegisterScreen() {
                   <Text style={styles.checkText}>Acepto los términos de uso de Control+</Text>
                 </TouchableOpacity>
                 <Button title="Continuar" onPress={goStep2} size="lg" style={styles.btn} />
+                {!googleSession ? <GoogleSignInButton /> : null}
               </>
             ) : (
               <>
@@ -178,27 +177,27 @@ export default function RegisterScreen() {
               </>
             )}
 
-            <Text style={styles.hint}>
-              ¿Ya tenés cuenta?{' '}
-              <Link href="/(auth)/login" style={styles.linkInline}>
-                Iniciar sesión
-              </Link>
-            </Text>
+            {googleSession ? (
+              <Text style={styles.hint}>
+                ¿Sos empleado?{' '}
+                <Link href="/(auth)/join" style={styles.linkInline}>
+                  Poné el código de tu marca
+                </Link>
+              </Text>
+            ) : (
+              <Text style={styles.hint}>
+                ¿Ya tenés cuenta?{' '}
+                <Link href="/(auth)/login" style={styles.linkInline}>
+                  Iniciar sesión
+                </Link>
+              </Text>
+            )}
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </LinearGradient>
+    </AuthScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  gradient: { flex: 1 },
-  flex: { flex: 1 },
-  scroll: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    padding: spacing.lg,
-  },
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,

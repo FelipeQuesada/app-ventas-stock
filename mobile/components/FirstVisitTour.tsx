@@ -106,7 +106,7 @@ export function FirstVisitTour() {
     let alive = true;
     async function maybeOpen() {
       if (!user || !profile) return;
-      if (profile.role === 'super_admin') return;
+      if (profile.role === 'super_admin' || profile.pendingApproval) return;
       const replay = replayUid === user.uid;
       if (!replay && !isNewAccount(profile.createdAt, user.metadata.creationTime)) return;
       const seen = await AsyncStorage.getItem(tourKey(user.uid));

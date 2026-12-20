@@ -55,6 +55,7 @@ async function findCustomerByEmail(email: string): Promise<Customer | null> {
 
   const q = query(
     collection(db, COLLECTION),
+    where('brandId', '==', requireBrandId()),
     where('email', '==', email.trim().toLowerCase()),
     limit(10)
   );
@@ -71,6 +72,7 @@ export async function findCustomerByPhone(phone: string): Promise<Customer | nul
 
   const byKey = query(
     collection(db, COLLECTION),
+    where('brandId', '==', requireBrandId()),
     where('phoneKey', '==', phoneKey),
     limit(10)
   );

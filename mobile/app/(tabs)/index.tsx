@@ -15,7 +15,7 @@ import { showAlert } from '@/utils/alert';
 import { colors, spacing, typography } from '@/constants/theme';
 
 export default function DashboardScreen() {
-  const { profile } = useAuth();
+  const { user, profile, loading: authLoading } = useAuth();
   const { limits } = useBrand();
   const isAdmin =
     profile?.role === 'admin' || profile?.role === 'owner' || profile?.role === 'super_admin';
@@ -30,6 +30,11 @@ export default function DashboardScreen() {
   const [pendingCount, setPendingCount] = useState(0);
 
   const loadData = useCallback(async () => {
+    if (!user || !profile?.brandId) {
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
     try {
       const sales = await getSales();
       const today = getTodaySales(sales);
@@ -47,10 +52,11 @@ export default function DashboardScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [user, profile?.brandId]);
 
   useFocusEffect(
     useCallback(() => {
+      if (authLoading || !user || !profile?.brandId) return;
       loadData();
       getPendingSalesCount().then(setPendingCount).catch(() => undefined);
       syncPendingSales()
@@ -62,7 +68,7 @@ export default function DashboardScreen() {
           }
         })
         .catch(() => undefined);
-    }, [loadData])
+    }, [authLoading, user, profile?.brandId, loadData])
   );
 
   const onRefresh = () => {
@@ -70,7 +76,7 @@ export default function DashboardScreen() {
     loadData();
   };
 
-  if (loading) return <LoadingScreen />;
+  if (authLoading || loading || !user || !profile?.brandId) return <LoadingScreen />;
 
   const greeting = capitalize(
     new Date().getHours() < 12

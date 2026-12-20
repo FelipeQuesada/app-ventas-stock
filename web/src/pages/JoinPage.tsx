@@ -1,15 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Eye, EyeOff } from 'lucide-react';
 import { normalizeInviteCode } from '@advance-coat/shared';
 import { useAuth } from '../context/AuthContext';
-import { getAuthErrorMessage, registerEmployeeWithInviteCode } from '../services/auth';
+import { getAuthErrorMessage, registerEmployeeWithInviteCode, signInWithGoogle } from '../services/auth';
 
 export function JoinPage() {
   const { user, profile, loading, refreshProfile } = useAuth();
   const [inviteCode, setInviteCode] = useState('');
-  const [name, setName] = useState('');
+  const [name, setName] = useState(user?.displayName ?? '');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -17,6 +17,11 @@ export function JoinPage() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [doneBrandName, setDoneBrandName] = useState<string | null>(null);
+  const googleSession = Boolean(user?.email && !profile?.brandId);
+
+  useEffect(() => {
+    if (user?.displayName) setName((current) => current || user.displayName || '');
+  }, [user?.displayName]);
 
   if (loading) return <div className="loading-screen">Cargando…</div>;
 
@@ -40,11 +45,11 @@ export function JoinPage() {
       setError('Ingresá tu nombre.');
       return;
     }
-    if (!email.trim()) {
+    if (!googleSession && !email.trim()) {
       setError('Ingresá un email válido.');
       return;
     }
-    if (password.length < 6) {
+    if (!googleSession && password.length < 6) {
       setError('La contraseña debe tener al menos 6 caracteres.');
       return;
     }
@@ -56,7 +61,7 @@ export function JoinPage() {
     setSubmitting(true);
     try {
       const result = await registerEmployeeWithInviteCode({
-        email,
+        email: googleSession ? user?.email || email : email,
         password,
         name,
         inviteCode: code,
@@ -112,7 +117,7 @@ export function JoinPage() {
                   tu cuenta antes de que puedas usar Control+.
                 </p>
                 <p className="muted" style={{ marginBottom: 16 }}>
-                  Cuando te aprueben, iniciá sesión con el mismo email y contraseña.
+                  Cuando te aprueben, volvé a entrar con el mismo email.
                 </p>
                 <Link to="/app" className="btn btn-primary" style={{ width: '100%', textAlign: 'center' }}>
                   Ver estado
@@ -157,42 +162,51 @@ export function JoinPage() {
                   />
                 </div>
 
-                <div className="field">
-                  <label htmlFor="email">E-mail</label>
-                  <input
-                    id="email"
-                    type="email"
-                    autoComplete="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="nombre@ejemplo.com"
-                    required
-                  />
-                </div>
+                {googleSession ? (
+                  <p className="subtitle">
+                    Google confirmó {user?.email}. Igual tenés que poner el código de tu marca para
+                    pedir acceso.
+                  </p>
+                ) : (
+                  <>
+                    <div className="field">
+                      <label htmlFor="email">E-mail</label>
+                      <input
+                        id="email"
+                        type="email"
+                        autoComplete="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="nombre@ejemplo.com"
+                        required
+                      />
+                    </div>
 
-                <div className="field">
-                  <label htmlFor="password">Contraseña</label>
-                  <div className="password-field">
-                    <input
-                      id="password"
-                      type={showPassword ? 'text' : 'password'}
-                      autoComplete="new-password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Definí tu contraseña"
-                      required
-                      minLength={6}
-                    />
-                    <button
-                      type="button"
-                      className="password-toggle"
-                      onClick={() => setShowPassword((v) => !v)}
-                      aria-label={showPassword ? 'Ocultar' : 'Mostrar'}
-                    >
-                      {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                    </button>
-                  </div>
-                </div>
+                    <div className="field">
+                      <label htmlFor="password">Contraseña</label>
+                      <div className="password-field">
+                        <input
+                          id="password"
+                          type={showPassword ? 'text' : 'password'}
+                          autoComplete="new-password"
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          placeholder="Definí tu contraseña"
+                          required
+                          minLength={6}
+                        />
+                        <button
+                          type="button"
+                          className="password-toggle"
+                          onClick={() => setShowPassword((v) => !v)}
+                          aria-label={showPassword ? 'Ocultar' : 'Mostrar'}
+                        >
+                          {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
 
                 <label className="register-check">
                   <input
@@ -213,6 +227,22 @@ export function JoinPage() {
                 >
                   {submitting ? 'Enviando solicitud…' : 'Solicitar acceso'}
                 </button>
+                {!googleSession && (
+                  <button
+                    className="btn btn-secondary google-btn"
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => {
+                      setError('');
+                      setSubmitting(true);
+                      void signInWithGoogle()
+                        .catch((err) => setError(getAuthErrorMessage(err)))
+                        .finally(() => setSubmitting(false));
+                    }}
+                  >
+                    Continuar con Google
+                  </button>
+                )}
               </motion.form>
             )}
           </AnimatePresence>

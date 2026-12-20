@@ -27,6 +27,7 @@ interface AuthContextType {
   user: User | null;
   profile: UserProfile | null;
   loading: boolean;
+  profileError: string | null;
   refreshProfile: () => Promise<void>;
 }
 
@@ -34,6 +35,7 @@ const AuthContext = createContext<AuthContextType>({
   user: null,
   profile: null,
   loading: true,
+  profileError: null,
   refreshProfile: async () => {},
 });
 
@@ -41,6 +43,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [profileError, setProfileError] = useState<string | null>(null);
 
   const loadProfile = useCallback(async (firebaseUser: User) => {
     try {
@@ -51,6 +54,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (p && p.active === false && !p.pendingApproval) {
         await signOutUser();
         setProfile(null);
+        setProfileError(null);
         setActiveBrandId(null);
         return;
       }
@@ -64,10 +68,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       }
       await ensureAuthClaims(firebaseUser);
+      setProfileError(null);
       setProfile(p);
       setActiveBrandId(p?.brandId ?? (p && p.role !== 'super_admin' ? DEFAULT_BRAND_ID : null));
     } catch (error) {
       console.error('Error loading profile:', error);
+      const code = (error as { code?: string })?.code;
+      setProfileError(code || 'profile-load-failed');
       setProfile(null);
     }
   }, []);
@@ -84,6 +91,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await loadProfile(firebaseUser);
       } else {
         setProfile(null);
+        setProfileError(null);
         setActiveBrandId(null);
       }
       setLoading(false);
@@ -92,7 +100,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [loadProfile]);
 
   return (
-    <AuthContext.Provider value={{ user, profile, loading, refreshProfile }}>
+    <AuthContext.Provider value={{ user, profile, loading, profileError, refreshProfile }}>
       {children}
     </AuthContext.Provider>
   );

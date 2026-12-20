@@ -4,7 +4,12 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import { DEFAULT_BRAND_ID, type UserProfile } from '@advance-coat/shared';
 import { doc, getDoc, updateDoc } from 'firebase/firestore';
 import { app, auth, db } from '../lib/firebase';
-import { getUserProfile, repairOwnerProfileIfMissing, signOutUser } from '../services/auth';
+import {
+  completeGoogleRedirect,
+  getUserProfile,
+  repairOwnerProfileIfMissing,
+  signOutUser,
+} from '../services/auth';
 
 async function ensureAuthClaims(firebaseUser: User) {
   try {
@@ -121,6 +126,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    void completeGoogleRedirect().catch((err) => {
+      console.warn('No se pudo completar el ingreso con Google:', err);
+    });
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       setLoading(true);
       setUser(firebaseUser);

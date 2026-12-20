@@ -3,22 +3,19 @@ import {
   View,
   Text,
   StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
   Alert,
   TouchableOpacity,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { Link, useRouter } from 'expo-router';
+import { Link } from 'expo-router';
 import { Logo } from '@/components/Logo';
+import { AuthScreen } from '@/components/AuthScreen';
+import { GoogleSignInButton } from '@/components/GoogleSignInButton';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { signIn, resetPassword, getAuthErrorMessage } from '@/services/auth';
 import { colors, spacing, typography, radius, shadows } from '@/constants/theme';
 
 export default function LoginScreen() {
-  const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -37,7 +34,6 @@ export default function LoginScreen() {
     setLoading(true);
     try {
       await signIn(email, password);
-      router.replace('/(tabs)');
     } catch (error: unknown) {
       Alert.alert('Error', getAuthErrorMessage(error));
     } finally {
@@ -59,20 +55,7 @@ export default function LoginScreen() {
   };
 
   return (
-    <LinearGradient
-      colors={['#DBEAFE', '#F1F4F9', '#E0E7FF']}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={styles.gradient}
-    >
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
-        <ScrollView
-          contentContainerStyle={styles.scroll}
-          keyboardShouldPersistTaps="handled"
-        >
+    <AuthScreen>
           <View style={styles.card}>
             <Logo size="lg" />
             <Text style={styles.welcome}>Iniciar sesión</Text>
@@ -107,38 +90,32 @@ export default function LoginScreen() {
               size="lg"
               style={styles.mainButton}
             />
+            <GoogleSignInButton />
 
             <TouchableOpacity onPress={handleForgotPassword}>
               <Text style={styles.link}>¿Olvidaste tu contraseña?</Text>
             </TouchableOpacity>
 
-            <Text style={styles.hint}>
-              ¿Sos empleado?{' '}
-              <Link href="/(auth)/join" style={styles.linkInline}>
-                Sumarme con código
-              </Link>
-            </Text>
-            <Text style={styles.hint}>
-              ¿Sos dueño de un negocio?{' '}
-              <Link href="/(auth)/register" style={styles.linkInline}>
-                Registrá tu marca
-              </Link>
-            </Text>
+            <View style={styles.accountLinks}>
+              <Text style={styles.hint}>
+                ¿Sos empleado?{' '}
+                <Link href="/(auth)/join" style={styles.linkInline}>
+                  Sumarme con código
+                </Link>
+              </Text>
+              <Text style={styles.hint}>
+                ¿Sos dueño de un negocio?{' '}
+                <Link href="/(auth)/register" style={styles.linkInline}>
+                  Registrá tu marca
+                </Link>
+              </Text>
+            </View>
           </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </LinearGradient>
+    </AuthScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  gradient: { flex: 1 },
-  flex: { flex: 1 },
-  scroll: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    padding: spacing.lg,
-  },
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
@@ -173,15 +150,19 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: spacing.lg,
   },
+  accountLinks: {
+    marginTop: spacing.lg,
+    gap: spacing.md,
+  },
   hint: {
-    ...typography.caption,
+    ...typography.body,
     fontFamily: 'Inter_400Regular',
-    color: colors.textMuted,
+    color: colors.textSecondary,
     textAlign: 'center',
-    marginTop: spacing.md,
   },
   linkInline: {
     color: colors.accent,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Inter_700Bold',
+    fontSize: 16,
   },
 });

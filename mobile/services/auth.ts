@@ -1,6 +1,8 @@
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  signInWithCredential,
+  GoogleAuthProvider,
   signOut,
   sendPasswordResetEmail,
   updatePassword,
@@ -72,6 +74,17 @@ export function getAuthErrorMessage(error: unknown): string {
     case 'auth/user-disabled-app':
     case 'auth/brand-suspended':
       return message || 'Tu usuario no tiene acceso.';
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+      return 'Cerraste el ingreso con Google.';
+    case 'auth/popup-blocked':
+      return 'No se pudo abrir la ventana de Google.';
+    case 'auth/unauthorized-domain':
+      return 'Este dominio todavía no está autorizado para entrar con Google.';
+    case 'auth/operation-not-allowed':
+      return 'El ingreso con Google todavía no está activado.';
+    case 'auth/account-exists-with-different-credential':
+      return 'Ese email ya tiene una cuenta con contraseña. Iniciá sesión con email y contraseña.';
     default:
       return message || 'Ocurrió un error. Intentá de nuevo.';
   }
@@ -166,6 +179,10 @@ export async function signIn(email: string, password: string) {
     );
   }
 
+  if (profile.pendingApproval) {
+    return result.user;
+  }
+
   if (profile.active === false) {
     await signOut(auth);
     throw accessError('auth/user-disabled-app', 'Tu usuario está desactivado.');
@@ -217,6 +234,38 @@ export async function signIn(email: string, password: string) {
   }
 
   return result.user;
+}
+
+/** Entra con el token de Google. Si todavía no tiene marca, queda la sesión para completar el alta. */
+export async function signInWithGoogleIdToken(idToken: string) {
+  const credential = GoogleAuthProvider.credential(idToken);
+  const result = await signInWithCredential(auth, credential);
+  let profile: UserProfile | null;
+  try {
+    profile = await getUserProfile(result.user.uid);
+    if (!profile) profile = await repairOwnerProfileIfMissing(result.user);
+    if (!profile && isSuperAdminEmail(result.user.email)) {
+      await setDoc(doc(db, 'users', result.user.uid), {
+        email: result.user.email,
+        name: result.user.displayName || 'Super Admin',
+        role: 'super_admin',
+        brandId: null,
+        active: true,
+        createdAt: serverTimestamp(),
+      });
+      profile = await getUserProfile(result.user.uid);
+    }
+  } catch (err) {
+    await signOut(auth);
+    throw err;
+  }
+
+  if (profile?.active === false && !profile.pendingApproval) {
+    await signOut(auth);
+    throw accessError('auth/user-disabled-app', 'Tu usuario está desactivado.');
+  }
+
+  return { user: result.user, profile };
 }
 
 export async function signOutUser() {

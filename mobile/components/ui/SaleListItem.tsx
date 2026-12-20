@@ -10,7 +10,7 @@ interface SaleListItemProps {
   sale: Sale;
   onPress: () => void;
   onEdit: () => void;
-  onDelete: () => void;
+  onDelete?: () => void;
 }
 
 export function SaleListItem({ sale, onPress, onEdit, onDelete }: SaleListItemProps) {
@@ -49,16 +49,18 @@ export function SaleListItem({ sale, onPress, onEdit, onDelete }: SaleListItemPr
         >
           <MaterialIcons name="edit" size={22} color={colors.primary} />
         </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.actionButton}
-          onPress={(event) => {
-            event.stopPropagation?.();
-            onDelete();
-          }}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        >
-          <MaterialIcons name="delete-outline" size={22} color={colors.danger} />
-        </TouchableOpacity>
+        {onDelete ? (
+          <TouchableOpacity
+            style={styles.actionButton}
+            onPress={(event) => {
+              event.stopPropagation?.();
+              onDelete();
+            }}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <MaterialIcons name="delete-outline" size={22} color={colors.danger} />
+          </TouchableOpacity>
+        ) : null}
       </View>
     </TouchableOpacity>
   );

@@ -36,18 +36,16 @@ export default function CajaRegisterScreen() {
     return subDays(new Date(), 1);
   }, [dateParam]);
 
-  const isPaulaBackfill = format(initialDate, 'yyyy-MM-dd') === '2026-09-17';
-
   const [cajaDate, setCajaDate] = useState(initialDate);
-  const [cajaCambio, setCajaCambio] = useState(isPaulaBackfill ? '27700' : '0');
-  const [cajaTotalStr, setCajaTotalStr] = useState(isPaulaBackfill ? '67700' : '');
-  const [totalGuardado, setTotalGuardado] = useState(isPaulaBackfill ? '40000' : '0');
-  const [closedByName, setClosedByName] = useState(isPaulaBackfill ? 'Paula' : '');
-  const [retiroAmount, setRetiroAmount] = useState(isPaulaBackfill ? '40000' : '');
-  const [retiroByName, setRetiroByName] = useState(isPaulaBackfill ? 'Paula' : '');
+  const [cajaCambio, setCajaCambio] = useState('0');
+  const [cajaTotalStr, setCajaTotalStr] = useState('');
+  const [totalGuardado, setTotalGuardado] = useState('0');
+  const [closedByName, setClosedByName] = useState('');
+  const [retiroAmount, setRetiroAmount] = useState('');
+  const [retiroByName, setRetiroByName] = useState('');
   const [cashSales, setCashSales] = useState(0);
   const [centralBalance, setCentralBalance] = useState<number | null>(null);
-  const [totalManual, setTotalManual] = useState(isPaulaBackfill);
+  const [totalManual, setTotalManual] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 

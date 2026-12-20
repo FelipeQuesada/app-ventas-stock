@@ -149,6 +149,7 @@ export function SaleForm({ mode, saleId }: SaleFormProps) {
   }, [canDualPayment, paymentMode]);
 
   const loadProducts = useCallback(async () => {
+    if (!profile?.brandId) return [] as typeof products;
     const [productsData, salesData] = await Promise.all([
       getProducts(),
       getSales().catch((error) => {
@@ -159,7 +160,7 @@ export function SaleForm({ mode, saleId }: SaleFormProps) {
     setProducts(productsData);
     setSales(salesData);
     return productsData;
-  }, []);
+  }, [profile?.brandId]);
 
   useEffect(() => {
     if (!isEdit || !saleId) return;
@@ -266,6 +267,7 @@ export function SaleForm({ mode, saleId }: SaleFormProps) {
 
   useFocusEffect(
     useCallback(() => {
+      if (!profile?.brandId) return;
       if (!isEdit) {
         loadProducts().catch(() => {
           showAlert('Error', 'No se pudieron cargar los productos');
@@ -280,7 +282,7 @@ export function SaleForm({ mode, saleId }: SaleFormProps) {
           }
         })
         .catch(() => undefined);
-    }, [isEdit, loadProducts])
+    }, [isEdit, loadProducts, profile?.brandId])
   );
 
   const getAvailableStock = useCallback(

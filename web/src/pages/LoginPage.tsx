@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useBrand } from '../context/BrandContext';
-import { signIn, resetPassword, getAuthErrorMessage } from '../services/auth';
+import { signIn, signInWithGoogle, resetPassword, getAuthErrorMessage } from '../services/auth';
 import { isSuperAdminRole } from '@advance-coat/shared';
 
 export function LoginPage() {
@@ -20,10 +20,11 @@ export function LoginPage() {
 
   if (loading || (user && brandLoading)) return <div className="loading-screen">Cargando…</div>;
   if (user) {
+    if (!profile) return <Navigate to="/completar-cuenta" replace />;
     if (isSuperAdminRole(profile?.role)) {
       return <Navigate to="/platform" replace />;
     }
-    if (!canWrite) return <Navigate to="/" replace />;
+    if (!canWrite) return <Navigate to="/app" replace />;
     return <Navigate to="/app" replace />;
   }
 
@@ -143,6 +144,23 @@ export function LoginPage() {
                 </button>
               </form>
 
+              {!forgot && (
+                <button
+                  className="btn btn-secondary google-btn"
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => {
+                    setError('');
+                    setSubmitting(true);
+                    void signInWithGoogle()
+                      .catch((err) => setError(getAuthErrorMessage(err)))
+                      .finally(() => setSubmitting(false));
+                  }}
+                >
+                  Continuar con Google
+                </button>
+              )}
+
               <div style={{ marginTop: 14, textAlign: 'center' }}>
                 <button
                   type="button"
@@ -158,11 +176,14 @@ export function LoginPage() {
               </div>
 
               {!forgot && (
-                <p className="muted register-footer-link">
-                  ¿Sos dueño? <Link to="/register">Registrá tu marca</Link>
-                  <br />
-                  ¿Sos empleado? <Link to="/join">Unite con un código</Link>
-                </p>
+                <div className="register-footer-link register-footer-link-stack">
+                  <p>
+                    ¿Sos dueño? <Link to="/register">Registrá tu marca</Link>
+                  </p>
+                  <p>
+                    ¿Sos empleado? <Link to="/join">Unite con un código</Link>
+                  </p>
+                </div>
               )}
             </motion.div>
           </AnimatePresence>

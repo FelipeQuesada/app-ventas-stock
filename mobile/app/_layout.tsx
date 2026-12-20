@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { Platform } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Platform, Pressable, Text, View } from 'react-native';
 import { useFonts, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -9,7 +9,9 @@ import { BrandProvider } from '@/context/BrandContext';
 import { CartProvider } from '@/context/CartContext';
 import { HeaderTitle } from '@/components/HeaderTitle';
 import { FirstVisitTour } from '@/components/FirstVisitTour';
-import { colors } from '@/constants/theme';
+import { AnimatedSplash } from '@/components/AnimatedSplash';
+import { colors, spacing } from '@/constants/theme';
+import { signOutUser } from '@/services/auth';
 
 export { ErrorBoundary } from 'expo-router';
 
@@ -24,7 +26,7 @@ const stackHeaderOptions = {
 };
 
 function AuthGate({ children }: { children: React.ReactNode }) {
-  const { user, profile, loading } = useAuth();
+  const { user, profile, loading, profileError, refreshProfile } = useAuth();
   const segments = useSegments();
   const router = useRouter();
 
@@ -33,11 +35,17 @@ function AuthGate({ children }: { children: React.ReactNode }) {
 
     const inAuth = segments[0] === '(auth)';
     const onRegister = inAuth && segments[1] === 'register';
+    const onJoin = inAuth && segments[1] === 'join';
+    const onChoose = inAuth && segments[1] === 'choose';
 
     if (!user && !inAuth) {
       router.replace('/(auth)/login');
       return;
     }
+
+    if (user && profileError) return;
+
+    if (user && profile?.role === 'super_admin' && !profile.brandId) return;
 
     if (user && profile?.pendingApproval) {
       const onPending = inAuth && segments[1] === 'pending';
@@ -45,9 +53,9 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    // Sin perfil: puede completar registro de marca
+    // Sin perfil: puede completar el alta de marca o sumarse con código
     if (user && !profile) {
-      if (!onRegister) router.replace('/(auth)/register');
+      if (!onRegister && !onJoin && !onChoose) router.replace('/(auth)/choose');
       return;
     }
 
@@ -64,7 +72,65 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     if (user && hasBrand && inAuth) {
       router.replace('/(tabs)');
     }
-  }, [user, profile, loading, segments, router]);
+  }, [user, profile, loading, profileError, segments, router]);
+
+  const inAuth = segments[0] === '(auth)';
+  const authScreen = segments[1];
+  const hasBrand =
+    !!profile?.brandId || (profile != null && profile.role !== 'super_admin');
+  const waitingRoute =
+    (!user && !inAuth) ||
+    (!!user &&
+      !profileError &&
+      !profile &&
+      authScreen !== 'register' &&
+      authScreen !== 'join' &&
+      authScreen !== 'choose' &&
+      authScreen !== 'pending') ||
+    (!!user && !!profile?.pendingApproval && authScreen !== 'pending') ||
+    (!!user && !!profile && !profile.pendingApproval && hasBrand && inAuth);
+
+  if (loading || waitingRoute) {
+    return <View style={{ flex: 1, backgroundColor: colors.background }} />;
+  }
+
+  if (user && profile?.role === 'super_admin' && !profile.brandId) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', padding: spacing.lg, backgroundColor: colors.background, gap: spacing.md }}>
+        <Text style={{ fontSize: 20, fontWeight: '700', color: colors.text, textAlign: 'center' }}>
+          Panel de plataforma
+        </Text>
+        <Text style={{ color: colors.textSecondary, textAlign: 'center' }}>
+          El super admin se usa desde la web, en controlmas.com.ar. En el celular no hay panel de plataforma.
+        </Text>
+        <Pressable onPress={() => void signOutUser()}>
+          <Text style={{ color: colors.primary, textAlign: 'center', fontWeight: '600' }}>Cerrar sesión</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  if (user && profileError) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', padding: spacing.lg, backgroundColor: colors.background, gap: spacing.md }}>
+        <Text style={{ fontSize: 20, fontWeight: '700', color: colors.text, textAlign: 'center' }}>
+          No pudimos abrir tu cuenta
+        </Text>
+        <Text style={{ color: colors.textSecondary, textAlign: 'center' }}>
+          La sesión está iniciada, pero no se pudieron cargar tus datos. Probá de nuevo.
+        </Text>
+        <Pressable
+          onPress={() => void refreshProfile()}
+          style={{ backgroundColor: colors.primary, borderRadius: 12, padding: 14 }}
+        >
+          <Text style={{ color: '#fff', textAlign: 'center', fontWeight: '700' }}>Reintentar</Text>
+        </Pressable>
+        <Pressable onPress={() => void signOutUser()}>
+          <Text style={{ color: colors.primary, textAlign: 'center', fontWeight: '600' }}>Cerrar sesión</Text>
+        </Pressable>
+      </View>
+    );
+  }
 
   return <>{children}</>;
 }
@@ -82,6 +148,7 @@ export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(Platform.OS === 'web' ? {} : nativeFonts);
 
   const ready = Platform.OS === 'web' || fontsLoaded || !!fontError;
+  const [splashDone, setSplashDone] = useState(Platform.OS === 'web');
 
   useEffect(() => {
     if (fontError) {
@@ -96,6 +163,10 @@ export default function RootLayout() {
   }, [ready]);
 
   if (!ready) return null;
+
+  if (!splashDone) {
+    return <AnimatedSplash onDone={() => setSplashDone(true)} />;
+  }
 
   return (
     <AuthProvider>

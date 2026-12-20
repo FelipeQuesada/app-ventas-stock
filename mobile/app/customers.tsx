@@ -27,6 +27,7 @@ import {
 import { exportCustomersToExcel, buildCustomersPdfHtml } from '@/services/export';
 import { buildWhatsAppUrl, normalizeWhatsAppPhone } from '@/utils/saleTicket';
 import { Customer } from '@/types';
+import { useAuth } from '@/context/AuthContext';
 import { showAlert, showConfirm } from '@/utils/alert';
 import { PdfPreviewModal, PdfPreviewState } from '@/components/ui/PdfPreviewModal';
 import { colors, radius, spacing, typography } from '@/constants/theme';
@@ -35,6 +36,7 @@ const emptyForm = { name: '', email: '', phone: '' };
 
 export default function CustomersScreen() {
   const router = useRouter();
+  const { profile } = useAuth();
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [search, setSearch] = useState('');
   const [broadcastMessage, setBroadcastMessage] = useState('');
@@ -47,6 +49,10 @@ export default function CustomersScreen() {
   const [saving, setSaving] = useState(false);
 
   const loadCustomers = useCallback(async () => {
+    if (!profile?.brandId) {
+      setLoading(false);
+      return;
+    }
     try {
       const data = await getCustomers();
       setCustomers(data);
@@ -56,12 +62,13 @@ export default function CustomersScreen() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [profile?.brandId]);
 
   useFocusEffect(
     useCallback(() => {
+      if (!profile?.brandId) return;
       loadCustomers();
-    }, [loadCustomers])
+    }, [loadCustomers, profile?.brandId])
   );
 
   const filtered = useMemo(() => {

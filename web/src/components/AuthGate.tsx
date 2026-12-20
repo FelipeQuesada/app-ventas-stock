@@ -339,8 +339,12 @@ export function AuthGate() {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
 
-  if (!profile) {
+  if (!profile && profileError) {
     return <MissingProfileRedirect onRetry={refreshProfile} profileError={profileError} />;
+  }
+
+  if (!profile) {
+    return <Navigate to="/completar-cuenta" replace />;
   }
 
   if (profile.pendingApproval) {
