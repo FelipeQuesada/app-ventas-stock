@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { PRODUCT_CATEGORIES } from '@advance-coat/shared';
 import { createProduct, getProduct, updateProduct } from '../services/products';
+import { ImageDropzone } from '../components/ImageDropzone';
 import { SelectField, optionsFromLabels } from '../components/SelectField';
 
 export function ProductFormPage() {
@@ -19,6 +20,17 @@ export function ProductFormPage() {
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!imageFile) {
+      setImagePreview(imageUrl || null);
+      return;
+    }
+    const url = URL.createObjectURL(imageFile);
+    setImagePreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [imageFile, imageUrl]);
 
   useEffect(() => {
     if (isNew) return;
@@ -127,21 +139,15 @@ export function ProductFormPage() {
             onChange={(e) => setDescription(e.target.value)}
           />
         </div>
-        <div className="field">
-          <label>Imagen</label>
-          <input
-            type="file"
-            accept="image/*"
-            onChange={(e) => setImageFile(e.target.files?.[0])}
-          />
-          {imageUrl && !imageFile ? (
-            <img
-              src={imageUrl}
-              alt=""
-              style={{ marginTop: 8, maxWidth: 160, borderRadius: 8 }}
-            />
-          ) : null}
-        </div>
+        <ImageDropzone
+          label="Imagen"
+          title={imageFile ? imageFile.name : 'Subir imagen'}
+          hint="Arrastrá una foto o hacé clic para elegirla"
+          previewUrl={imagePreview}
+          previewAlt={name || 'Producto'}
+          disabled={saving}
+          onFile={setImageFile}
+        />
 
         {error && <p className="error-text">{error}</p>}
 

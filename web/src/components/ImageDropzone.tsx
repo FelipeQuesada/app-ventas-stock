@@ -3,6 +3,7 @@ import { ImagePlus, Upload } from 'lucide-react';
 
 type Props = {
   label: string;
+  title?: string;
   hint?: string;
   previewUrl?: string | null;
   previewAlt?: string;
@@ -12,6 +13,7 @@ type Props = {
 
 export function ImageDropzone({
   label,
+  title = 'Subir logo',
   hint = 'Arrastrá una imagen o hacé clic para elegirla',
   previewUrl,
   previewAlt = 'Vista previa',
@@ -79,7 +81,7 @@ export function ImageDropzone({
         </div>
 
         <div className="image-dropzone-copy">
-          <strong>{dragging ? 'Soltá la imagen acá' : 'Subir logo'}</strong>
+          <strong>{dragging ? 'Soltá la imagen acá' : title}</strong>
           <span>{hint}</span>
           <span className="image-dropzone-cta">
             <Upload size={14} aria-hidden /> Elegir archivo
