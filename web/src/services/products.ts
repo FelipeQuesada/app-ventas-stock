@@ -16,29 +16,52 @@ import {
 } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import type { Product } from '@advance-coat/shared';
+import { buildBranchStockWrite, resolveVisibleStock } from '@advance-coat/shared';
 import { db, storage } from '../lib/firebase';
 import { logAudit } from './audit';
 import { listByBrand, withBrandFields } from '../lib/brandQuery';
-import { requireBrandId } from '../lib/brandScope';
+import {
+  getActiveBranchId,
+  getDefaultBranchId,
+  getKnownBranchIds,
+  getStockBranchId,
+  requireBrandId,
+} from '../lib/brandScope';
 
 const COLLECTION = 'products';
 const PRODUCTS_TTL_MS = 60_000;
 
-let productsCache: { at: number; brandId: string; data: Product[] } | null = null;
+let productsCache: { at: number; brandId: string; branchKey: string; data: Product[] } | null = null;
 let productsInflight: Promise<Product[]> | null = null;
 
 export function invalidateProductsCache() {
   productsCache = null;
 }
 
-function mapProduct(id: string, data: Record<string, unknown>): Product {
+function branchCacheKey(): string {
+  return getActiveBranchId() || 'all';
+}
+
+function mapProduct(
+  id: string,
+  data: Record<string, unknown>,
+  scope: 'active' | 'default' = 'active',
+): Product {
+  const stock =
+    scope === 'default'
+      ? resolveVisibleStock(data, getDefaultBranchId(), getDefaultBranchId(), getKnownBranchIds())
+      : resolveVisibleStock(data, getActiveBranchId(), getDefaultBranchId(), getKnownBranchIds());
   return {
     id,
     name: data.name as string,
     category: data.category as string,
     description: (data.description as string) || '',
     price: data.price as number,
-    stock: data.stock as number,
+    stock,
+    stockByBranch:
+      data.stockByBranch && typeof data.stockByBranch === 'object'
+        ? (data.stockByBranch as Record<string, number>)
+        : undefined,
     imageUrl: (data.imageUrl as string) || '',
     createdAt: (data.createdAt as Timestamp)?.toDate?.() ?? new Date(),
     updatedAt: (data.updatedAt as Timestamp)?.toDate?.() ?? new Date(),
@@ -49,7 +72,16 @@ function mapProduct(id: string, data: Record<string, unknown>): Product {
   };
 }
 
-export async function getProducts(): Promise<Product[]> {
+function stockFieldsForWrite(
+  stock: number,
+  existing?: Record<string, unknown>,
+  branchId = getStockBranchId(),
+) {
+  if (!branchId) return { stock };
+  return buildBranchStockWrite(existing ?? {}, branchId, stock, getDefaultBranchId());
+}
+
+export async function getProducts(scope: 'active' | 'default' = 'active'): Promise<Product[]> {
   let brandId: string;
   try {
     brandId = requireBrandId();
@@ -57,30 +89,38 @@ export async function getProducts(): Promise<Product[]> {
     return [];
   }
 
+  const branchKey = scope === 'default' ? 'default' : branchCacheKey();
   if (
+    scope === 'active' &&
     productsCache &&
     productsCache.brandId === brandId &&
+    productsCache.branchKey === branchKey &&
     Date.now() - productsCache.at < PRODUCTS_TTL_MS &&
     productsCache.data.length > 0
   ) {
     return productsCache.data;
   }
 
-  if (productsInflight) return productsInflight;
+  if (scope === 'active' && productsInflight) return productsInflight;
 
-  productsInflight = (async () => {
+  const load = (async () => {
     const docs = await listByBrand(COLLECTION, [orderBy('name')], brandId);
     const data = docs
-      .map((d) => mapProduct(d.id, d.data()))
+      .map((d) => mapProduct(d.id, d.data(), scope))
       .sort((a, b) => a.name.localeCompare(b.name));
-    // No cachear vacío: un permission-denied temporal dejaba la UI en 0 por 60s
-    if (data.length > 0) {
-      productsCache = { at: Date.now(), brandId, data };
-    } else {
-      productsCache = null;
+    if (scope === 'active') {
+      if (data.length > 0) {
+        productsCache = { at: Date.now(), brandId, branchKey, data };
+      } else {
+        productsCache = null;
+      }
     }
     return data;
-  })().finally(() => {
+  })();
+
+  if (scope !== 'active') return load;
+
+  productsInflight = load.finally(() => {
     productsInflight = null;
   });
 
@@ -105,17 +145,16 @@ export function subscribeProducts(
     (snap) => {
       const data = snap.docs.map((d) => mapProduct(d.id, d.data()));
       if (data.length > 0) {
-        productsCache = { at: Date.now(), brandId, data };
+        productsCache = { at: Date.now(), brandId, branchKey: branchCacheKey(), data };
       }
       onData(data);
     },
     async () => {
-      // Fallback si falta índice compuesto
       try {
         const docs = await listByBrand(COLLECTION, [orderBy('name')], brandId);
         const data = docs.map((d) => mapProduct(d.id, d.data()));
         if (data.length > 0) {
-          productsCache = { at: Date.now(), brandId, data };
+          productsCache = { at: Date.now(), brandId, branchKey: branchCacheKey(), data };
         }
         onData(data);
       } catch (error) {
@@ -139,10 +178,17 @@ export async function createProduct(
   if (imageFile) {
     imageUrl = await uploadProductImage(imageFile);
   }
+  const { stockByBranch: _ignored, ...rest } = data;
+  const stockFields = stockFieldsForWrite(
+    Number(data.stock) || 0,
+    undefined,
+    data.tiendanubeId ? getDefaultBranchId() : getStockBranchId(),
+  );
   const docRef = await addDoc(
     collection(db, COLLECTION),
     withBrandFields({
-      ...data,
+      ...rest,
+      ...stockFields,
       imageUrl,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -161,11 +207,24 @@ export async function updateProduct(
   if (imageFile) {
     imageUrl = await uploadProductImage(imageFile, id);
   }
-  await updateDoc(doc(db, COLLECTION, id), {
-    ...data,
+  const { stock, stockByBranch: _ignored, ...rest } = data;
+  const patch: Record<string, unknown> = {
+    ...rest,
     ...(imageUrl !== undefined ? { imageUrl } : {}),
     updatedAt: serverTimestamp(),
-  });
+  };
+  if (typeof stock === 'number') {
+    const snap = await getDoc(doc(db, COLLECTION, id));
+    Object.assign(
+      patch,
+      stockFieldsForWrite(
+        stock,
+        snap.exists() ? snap.data() : undefined,
+        data.tiendanubeId ? getDefaultBranchId() : getStockBranchId(),
+      ),
+    );
+  }
+  await updateDoc(doc(db, COLLECTION, id), patch);
   invalidateProductsCache();
 }
 
@@ -174,8 +233,10 @@ export async function updateProductStock(
   stock: number,
   actor?: { userId: string; userName?: string; previousStock?: number; productName?: string }
 ) {
-  await updateDoc(doc(db, COLLECTION, id), {
-    stock,
+  const refDoc = doc(db, COLLECTION, id);
+  const snap = await getDoc(refDoc);
+  await updateDoc(refDoc, {
+    ...stockFieldsForWrite(stock, snap.exists() ? snap.data() : undefined),
     updatedAt: serverTimestamp(),
   });
   invalidateProductsCache();

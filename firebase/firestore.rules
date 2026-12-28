@@ -182,7 +182,13 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys()
         .hasOnly(['stock'])
         || request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['stock', 'brandId']);
+          .hasOnly(['stock', 'brandId'])
+        || request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['stock', 'stockByBranch'])
+        || request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['stock', 'stockByBranch', 'updatedAt'])
+        || request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['stock', 'stockByBranch', 'brandId']);
     }
 
     function canSelfSealAdvanceBrand(uid) {

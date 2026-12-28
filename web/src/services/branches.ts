@@ -5,12 +5,20 @@ import {
   getDocs,
   setDoc,
   updateDoc,
+  writeBatch,
   query,
   where,
   orderBy,
   serverTimestamp,
   limit,
 } from 'firebase/firestore';
+import {
+  buildBranchStockWrite,
+  readStockByBranch,
+  resolveBranchStock,
+} from '@advance-coat/shared';
+import { listByBrand } from '../lib/brandQuery';
+import { invalidateProductsCache } from './products';
 import type { Branch } from '@advance-coat/shared';
 import {
   canCreateBranch,
@@ -85,11 +93,73 @@ export async function ensureDefaultBranch(brandId: string): Promise<Branch> {
   return mapBranch(id, { ...payload, createdAt: new Date(), updatedAt: new Date() });
 }
 
+async function initializeBranchStock(input: {
+  brandId: string;
+  defaultBranchId: string;
+  newBranchId: string;
+  copyFromBranchId?: string | null;
+}): Promise<void> {
+  const docs = await listByBrand('products', [], input.brandId);
+  for (let i = 0; i < docs.length; i += 400) {
+    const batch = writeBatch(db);
+    const chunk = docs.slice(i, i + 400);
+    for (const productDoc of chunk) {
+      const data = productDoc.data() as Record<string, unknown>;
+      const map = readStockByBranch(data);
+      if (map[input.defaultBranchId] == null) {
+        map[input.defaultBranchId] =
+          typeof data.stock === 'number' ? data.stock : Number(data.stock) || 0;
+      }
+      const copied = input.copyFromBranchId
+        ? resolveBranchStock(
+            { ...data, stockByBranch: map },
+            input.copyFromBranchId,
+            input.defaultBranchId,
+          )
+        : 0;
+      const write = buildBranchStockWrite(
+        { ...data, stockByBranch: map },
+        input.newBranchId,
+        copied,
+        input.defaultBranchId,
+      );
+      batch.update(productDoc.ref, {
+        stock: write.stock,
+        stockByBranch: write.stockByBranch,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  }
+  invalidateProductsCache();
+}
+
+/** Copia el stock de una sucursal a otra. No descuenta el origen. */
+export async function copyBranchStock(
+  fromBranchId: string,
+  toBranchId: string,
+  brandId?: string,
+): Promise<void> {
+  const bid = brandId || requireBrandId();
+  const branches = await listBranches(bid);
+  const defaultBranchId = branches.find((b) => b.isDefault)?.id || branches[0]?.id;
+  if (!defaultBranchId) throw new Error('No hay sucursal principal.');
+  if (fromBranchId === toBranchId) throw new Error('Elegí otra sucursal de origen.');
+  await initializeBranchStock({
+    brandId: bid,
+    defaultBranchId,
+    newBranchId: toBranchId,
+    copyFromBranchId: fromBranchId,
+  });
+}
+
 export async function createBranch(input: {
   name: string;
   address?: string;
   phone?: string;
   brandId?: string;
+  /** null/undefined = empezar en 0. Un id copia el stock de esa sucursal. */
+  copyStockFromBranchId?: string | null;
 }): Promise<Branch> {
   const brandId = input.brandId || requireBrandId();
   const brand = await getBrand(brandId);
@@ -115,6 +185,17 @@ export async function createBranch(input: {
     updatedAt: serverTimestamp(),
   };
   await setDoc(doc(db, COLLECTION, id), payload);
+
+  if (current.length >= 1) {
+    const defaultBranchId = current.find((b) => b.isDefault)?.id || current[0].id;
+    await initializeBranchStock({
+      brandId,
+      defaultBranchId,
+      newBranchId: id,
+      copyFromBranchId: input.copyStockFromBranchId || null,
+    });
+  }
+
   return mapBranch(id, {
     ...payload,
     createdAt: new Date(),

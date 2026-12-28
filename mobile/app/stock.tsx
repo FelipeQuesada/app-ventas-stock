@@ -22,7 +22,7 @@ import { colors, spacing, typography, radius } from '@/constants/theme';
 
 export default function StockScreen() {
   const { user, profile } = useAuth();
-  const { brand } = useBrand();
+  const { brand, activeBranchId } = useBrand();
   const activeBrandId = brand?.id || profile?.brandId || null;
   const [products, setProducts] = useState<Product[]>([]);
   const [search, setSearch] = useState('');
@@ -51,7 +51,7 @@ export default function StockScreen() {
       }
     );
     return unsubscribe;
-  }, [activeBrandId]);
+  }, [activeBrandId, activeBranchId]);
 
   const categories = useMemo(
     () => [...new Set(products.map((product) => product.category).filter(Boolean))].sort(),

@@ -15,6 +15,8 @@ export * from './utils/cuit';
 export * from './utils/sale';
 export * from './utils/productList';
 export * from './utils/caja';
+export * from './utils/cajaCarry';
+export * from './utils/branchStock';
 export * from './constants/resinAccounting';
 export * from './constants/wholesale';
 export * from './utils/wholesale';

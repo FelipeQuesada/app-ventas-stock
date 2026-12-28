@@ -7,7 +7,8 @@ import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { LoadingScreen } from '@/components/ui/EmptyState';
-import { createBranch, listBranches, updateBranch } from '@/services/branches';
+import { copyBranchStock, createBranch, listBranches, updateBranch } from '@/services/branches';
+import { SelectField } from '@/components/ui/SelectField';
 import { showAlert } from '@/utils/alert';
 import { colors, spacing, typography } from '@/constants/theme';
 
@@ -21,6 +22,9 @@ export default function AdminBranchesScreen() {
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
   const [phone, setPhone] = useState('');
+  const [copyFromName, setCopyFromName] = useState('Empezar en 0');
+  const [copyTarget, setCopyTarget] = useState<Branch | null>(null);
+  const [copySourceName, setCopySourceName] = useState('');
 
   const max = limits.maxBranches;
   const atLimit = max != null && branches.length >= max;
@@ -52,6 +56,8 @@ export default function AdminBranchesScreen() {
     setName('');
     setAddress('');
     setPhone('');
+    setCopyFromName('Empezar en 0');
+    setCopyTarget(null);
   }
 
   function openEdit(branch: Branch) {
@@ -75,10 +81,12 @@ export default function AdminBranchesScreen() {
     setSaving(true);
     try {
       if (creating) {
+        const source = branches.find((b) => `Copiar stock de ${b.name}` === copyFromName);
         await createBranch({
           name,
           address: address.trim() || undefined,
           phone: phone.trim() || undefined,
+          copyStockFromBranchId: source?.id || null,
         });
       } else if (editingId) {
         await updateBranch(editingId, {
@@ -117,8 +125,47 @@ export default function AdminBranchesScreen() {
           <Input label="Nombre" value={name} onChangeText={setName} />
           <Input label="Dirección" value={address} onChangeText={setAddress} />
           <Input label="Teléfono" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+          {creating && branches.length > 0 ? (
+            <SelectField
+              label="Stock inicial"
+              value={copyFromName}
+              options={['Empezar en 0', ...branches.map((b) => `Copiar stock de ${b.name}`)]}
+              onChange={setCopyFromName}
+            />
+          ) : null}
           <Button title="Guardar" onPress={() => void handleSubmit()} loading={saving} />
           <Button title="Cancelar" variant="outline" onPress={closeForm} style={{ marginTop: spacing.sm }} />
+        </Card>
+      ) : null}
+      {copyTarget ? (
+        <Card style={styles.card}>
+          <Text style={styles.name}>Copiar stock a {copyTarget.name}</Text>
+          <Text style={styles.meta}>El stock de origen no se descuenta.</Text>
+          <SelectField
+            label="Copiar desde"
+            value={copySourceName}
+            options={branches.filter((b) => b.id !== copyTarget.id).map((b) => b.name)}
+            onChange={setCopySourceName}
+          />
+          <Button
+            title="Copiar"
+            loading={saving}
+            onPress={() => {
+              const source = branches.find((b) => b.name === copySourceName);
+              if (!source || !brand) return;
+              setSaving(true);
+              void copyBranchStock(source.id, copyTarget.id, brand.id)
+                .then(() => {
+                  setCopyTarget(null);
+                  showAlert('Listo', 'Stock copiado. Cada sucursal queda separada.');
+                })
+                .catch((err) => {
+                  showAlert('Error', err instanceof Error ? err.message : 'No se pudo copiar');
+                })
+                .finally(() => setSaving(false));
+            }}
+          />
+          <Button title="Cancelar" variant="outline" onPress={() => setCopyTarget(null)} />
         </Card>
       ) : null}
       {branches.map((branch) => (
@@ -131,6 +178,19 @@ export default function AdminBranchesScreen() {
           {branch.phone ? <Text style={styles.meta}>{branch.phone}</Text> : null}
           <View style={styles.actions}>
             <Button title="Editar" size="sm" variant="outline" onPress={() => openEdit(branch)} />
+            {branches.length > 1 ? (
+              <Button
+                title="Copiar stock"
+                size="sm"
+                variant="outline"
+                onPress={() => {
+                  setCopyTarget(branch);
+                  setCopySourceName(branches.find((b) => b.id !== branch.id)?.name || '');
+                  setCreating(false);
+                  setEditingId(null);
+                }}
+              />
+            ) : null}
           </View>
         </Card>
       ))}

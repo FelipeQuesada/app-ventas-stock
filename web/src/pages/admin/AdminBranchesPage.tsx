@@ -3,10 +3,12 @@ import { Plus, Pencil, X } from 'lucide-react';
 import type { Branch } from '@advance-coat/shared';
 import { useBrand } from '../../context/BrandContext';
 import {
+  copyBranchStock,
   createBranch,
   listBranches,
   updateBranch,
 } from '../../services/branches';
+import { SelectField } from '../../components/SelectField';
 
 export function AdminBranchesPage() {
   const { brand, limits, refreshBrand, canWrite } = useBrand();
@@ -20,6 +22,8 @@ export function AdminBranchesPage() {
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
   const [phone, setPhone] = useState('');
+  const [copyFrom, setCopyFrom] = useState('');
+  const [copyTarget, setCopyTarget] = useState<string | null>(null);
 
   const max = limits.maxBranches;
   const atLimit = max != null && branches.length >= max;
@@ -47,6 +51,8 @@ export function AdminBranchesPage() {
     setName('');
     setAddress('');
     setPhone('');
+    setCopyFrom('');
+    setCopyTarget(null);
     setError('');
     setMessage('');
   }
@@ -57,6 +63,8 @@ export function AdminBranchesPage() {
     setName(b.name);
     setAddress(b.address || '');
     setPhone(b.phone || '');
+    setCopyFrom('');
+    setCopyTarget(null);
     setError('');
     setMessage('');
   }
@@ -67,6 +75,8 @@ export function AdminBranchesPage() {
     setName('');
     setAddress('');
     setPhone('');
+    setCopyFrom('');
+    setCopyTarget(null);
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -82,8 +92,13 @@ export function AdminBranchesPage() {
           address: address.trim() || undefined,
           phone: phone.trim() || undefined,
           brandId: brand.id,
+          copyStockFromBranchId: copyFrom || null,
         });
-        setMessage('Sucursal creada.');
+        setMessage(
+          copyFrom
+            ? 'Sucursal creada y stock copiado. Cada sucursal queda con su propio stock.'
+            : 'Sucursal creada con stock en 0. Cada sucursal queda con su propio stock.',
+        );
       } else if (editingId) {
         await updateBranch(editingId, {
           name,
@@ -169,6 +184,20 @@ export function AdminBranchesPage() {
                 onChange={(e) => setPhone(e.target.value)}
               />
             </div>
+            {creating && branches.length > 0 ? (
+              <SelectField
+                label="Stock inicial"
+                value={copyFrom}
+                onChange={setCopyFrom}
+                options={[
+                  { value: '', label: 'Empezar en 0' },
+                  ...branches.map((b) => ({
+                    value: b.id,
+                    label: `Copiar stock de ${b.name}`,
+                  })),
+                ]}
+              />
+            ) : null}
             {error ? <p className="error-text">{error}</p> : null}
             <button type="submit" className="btn btn-primary" disabled={saving}>
               {saving ? 'Guardando…' : 'Guardar'}
@@ -176,6 +205,50 @@ export function AdminBranchesPage() {
           </form>
         </div>
       )}
+
+      {copyTarget ? (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <h3 className="card-title">Copiar stock</h3>
+          <p className="muted">
+            Se copia el stock hacia {branches.find((b) => b.id === copyTarget)?.name}. El origen no se descuenta.
+          </p>
+          <SelectField
+            label="Copiar desde"
+            value={copyFrom}
+            onChange={setCopyFrom}
+            options={branches
+              .filter((b) => b.id !== copyTarget)
+              .map((b) => ({ value: b.id, label: b.name }))}
+          />
+          <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={saving || !copyFrom}
+              onClick={() => {
+                void (async () => {
+                  setSaving(true);
+                  setError('');
+                  try {
+                    await copyBranchStock(copyFrom, copyTarget, brand?.id);
+                    setMessage('Stock copiado.');
+                    setCopyTarget(null);
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : 'No se pudo copiar el stock');
+                  } finally {
+                    setSaving(false);
+                  }
+                })();
+              }}
+            >
+              {saving ? 'Copiando…' : 'Copiar'}
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => setCopyTarget(null)}>
+              Cancelar
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       <div className="card">
         {branches.length === 0 ? (
@@ -204,14 +277,31 @@ export function AdminBranchesPage() {
                   {b.address ? <div className="muted">{b.address}</div> : null}
                   {b.phone ? <div className="muted">{b.phone}</div> : null}
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => openEdit(b)}
-                  disabled={!canWrite}
-                >
-                  <Pencil size={14} /> Editar
-                </button>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  {branches.length > 1 ? (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => {
+                        setCopyTarget(b.id);
+                        setCopyFrom(branches.find((x) => x.id !== b.id)?.id || '');
+                        setCreating(false);
+                        setEditingId(null);
+                      }}
+                      disabled={!canWrite}
+                    >
+                      Copiar stock
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => openEdit(b)}
+                    disabled={!canWrite}
+                  >
+                    <Pencil size={14} /> Editar
+                  </button>
+                </div>
               </li>
             ))}
           </ul>

@@ -196,6 +196,8 @@ export interface Product {
   description: string;
   price: number;
   stock: number;
+  /** Stock de cada sucursal. Si falta, `stock` es el de la principal. */
+  stockByBranch?: Record<string, number>;
   imageUrl: string;
   createdAt: Date;
   updatedAt: Date;

@@ -86,7 +86,7 @@ export async function pullCatalogFromTiendanube(
 
   const [tnProducts, localProducts] = await Promise.all([
     fetchTiendanubeProducts(),
-    getProducts(),
+    getProducts('default'),
   ]);
 
   const localByTnId = new Map<number, Product>();

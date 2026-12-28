@@ -14,13 +14,14 @@ import { useBrand } from '@/context/BrandContext';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
+import { SelectField } from '@/components/ui/SelectField';
 import { signOutUser, changeUserPassword } from '@/services/auth';
 import { showAlert, showConfirm } from '@/utils/alert';
 import { colors, spacing, typography, radius } from '@/constants/theme';
 
 export default function ProfileScreen() {
   const { user, profile } = useAuth();
-  const { brand, isBrandAdmin, isSuperAdmin, limits, exitBrand } = useBrand();
+  const { brand, branches, activeBranchId, setBranch, isBrandAdmin, isSuperAdmin, limits, exitBrand } = useBrand();
   const router = useRouter();
   const [showPasswordForm, setShowPasswordForm] = useState(false);
   const [historialOpen, setHistorialOpen] = useState(false);
@@ -103,6 +104,19 @@ export default function ProfileScreen() {
         <InfoRow icon="email" label="Email" value={user?.email ?? '-'} />
         <InfoRow icon="badge" label="Rol" value={roleLabel} />
         <InfoRow icon="store" label="Marca" value={brand?.name ?? '-'} />
+        {branches.length > 1 ? (
+          <View style={{ marginTop: spacing.sm }}>
+            <SelectField
+              label="Sucursal"
+              value={branches.find((b) => b.id === activeBranchId)?.name || branches[0]?.name || ''}
+              options={branches.map((b) => b.name)}
+              onChange={(name) => {
+                const next = branches.find((b) => b.name === name);
+                if (next) setBranch(next.id);
+              }}
+            />
+          </View>
+        ) : null}
       </Card>
 
       <Card style={styles.section}>

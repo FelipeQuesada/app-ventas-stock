@@ -16,7 +16,7 @@ import {
 } from '@advance-coat/shared';
 import {
   getCajaByDate,
-  getCajaCambioFromPreviousDay,
+  getSuggestedOpeningCambio,
   getOrCreateCajaCentral,
   getTodayCashTotal,
   saveCaja,
@@ -84,7 +84,7 @@ export function CajaPage() {
       try {
         const [existingRes, prevCambioRes, salesRes] = await Promise.allSettled([
           getCajaByDate(today),
-          getCajaCambioFromPreviousDay(today),
+          getCajaByDate(today).then((existing) => getSuggestedOpeningCambio(today, existing)),
           getSalesForDay(today),
         ]);
         if (cancelled) return;
@@ -101,7 +101,13 @@ export function CajaPage() {
           console.error('Error cargando ventas del día:', salesRes.reason);
         }
         setCashSales(getTodayCashTotal(sales));
-        setCajaCambio(String(existing?.cajaCambio ?? prevCambio ?? 0));
+        setCajaCambio(
+          String(
+            existing?.entryType === 'cierre'
+              ? existing.cajaCambio
+              : (prevCambio ?? existing?.cajaCambio ?? 0),
+          ),
+        );
         setTotalGuardado(existing?.totalGuardado ?? 0);
         setSinMovimiento(existing?.sinMovimiento === true);
         if (existing?.closedByName) setClosedByName(existing.closedByName);
@@ -419,7 +425,10 @@ export function CajaPage() {
             required
           />
         </div>
-        <p className="caja-hint">Lo que quedó en caja del día anterior (podés modificarlo)</p>
+        <p className="caja-hint">
+          Lo que quedó del cierre anterior, sumando el efectivo de los días que no se cerraron
+          (podés modificarlo)
+        </p>
 
         <div className="caja-divider" />
 

@@ -18,6 +18,8 @@ import { requireBrandId } from '@/lib/brandScope';
 import { Sale, SaleItem, PaymentMethod, SaleCustomer, DiscountType, SalePaymentSplit } from '@/types';
 import { saveCustomer } from '@/services/customers';
 import { aggregateProductQuantities, isExtraItem } from '@/utils/sale';
+import { buildBranchStockWrite, resolveBranchStock } from '@advance-coat/shared';
+import { getDefaultBranchId, getStockBranchId } from '@/lib/brandScope';
 import { normalizePhoneKey } from '@/utils/phone';
 const COLLECTION = 'sales';
 
@@ -59,6 +61,7 @@ function mapSale(id: string, data: Record<string, unknown>): Sale {
     createdBy: data.createdBy as string,
     createdByName: data.createdByName as string | undefined,
     createdAt: (data.createdAt as Timestamp)?.toDate?.() ?? new Date(),
+    branchId: typeof data.branchId === 'string' ? data.branchId : undefined,
   };
 }
 
@@ -173,7 +176,9 @@ async function commitSaleCreate(input: CreateSaleInput): Promise<string> {
   const saleRef = doc(collection(db, COLLECTION));
 
   await runTransaction(db, async (tx) => {
-    const stockUpdates: { ref: ReturnType<typeof doc>; stock: number }[] = [];
+    const branchId = getStockBranchId();
+    const defaultBranchId = getDefaultBranchId();
+    const stockUpdates: { ref: ReturnType<typeof doc>; fields: Record<string, unknown> }[] = [];
 
     for (const [productId, totalQty] of quantities) {
       const productRef = doc(db, 'products', productId);
@@ -181,16 +186,25 @@ async function commitSaleCreate(input: CreateSaleInput): Promise<string> {
       if (!snap.exists()) {
         throw new Error('Uno de los productos ya no está disponible');
       }
-      const currentStock = Number(snap.data().stock) || 0;
+      const data = snap.data() as Record<string, unknown>;
+      const currentStock = branchId
+        ? resolveBranchStock(data, branchId, defaultBranchId)
+        : Number(data.stock) || 0;
       if (currentStock < totalQty) {
-        const name = String(snap.data().name ?? 'un producto');
+        const name = String(data.name ?? 'un producto');
         throw new Error(`Stock insuficiente para ${name}. Quedan ${currentStock}.`);
       }
-      stockUpdates.push({ ref: productRef, stock: currentStock - totalQty });
+      const next = currentStock - totalQty;
+      stockUpdates.push({
+        ref: productRef,
+        fields: branchId
+          ? buildBranchStockWrite(data, branchId, next, defaultBranchId)
+          : { stock: next },
+      });
     }
 
     for (const update of stockUpdates) {
-      tx.update(update.ref, { stock: update.stock });
+      tx.update(update.ref, update.fields);
     }
 
     tx.set(
@@ -274,6 +288,9 @@ export async function updateSale(
     }
   }
 
+  const existingSale = await getSale(saleId);
+  const saleBranchId = existingSale?.branchId || getStockBranchId();
+
   const batch = writeBatch(db);
   const stockDeltas = new Map<string, number>();
 
@@ -294,13 +311,22 @@ export async function updateSale(
     const productSnap = await getDoc(productRef);
     if (!productSnap.exists()) continue;
 
-    const currentStock = productSnap.data().stock as number;
+    const data = productSnap.data() as Record<string, unknown>;
+    const branchId = saleBranchId;
+    const currentStock = branchId
+      ? resolveBranchStock(data, branchId, getDefaultBranchId())
+      : Number(data.stock) || 0;
     const newStock = currentStock + delta;
     if (newStock < 0) {
       throw new Error('Stock insuficiente para uno de los productos');
     }
 
-    batch.update(productRef, { stock: newStock });
+    batch.update(
+      productRef,
+      branchId
+        ? buildBranchStockWrite(data, branchId, newStock, getDefaultBranchId())
+        : { stock: newStock }
+    );
   }
 
   const saleRef = doc(db, COLLECTION, saleId);
@@ -353,8 +379,17 @@ export async function deleteSale(
     const productRef = doc(db, 'products', productId);
     const productSnap = await getDoc(productRef);
     if (productSnap.exists()) {
-      const currentStock = productSnap.data().stock as number;
-      batch.update(productRef, { stock: currentStock + totalQty });
+      const data = productSnap.data() as Record<string, unknown>;
+      const branchId = sale.branchId || getDefaultBranchId();
+      const currentStock = branchId
+        ? resolveBranchStock(data, branchId, getDefaultBranchId())
+        : Number(data.stock) || 0;
+      batch.update(
+        productRef,
+        branchId
+          ? buildBranchStockWrite(data, branchId, currentStock + totalQty, getDefaultBranchId())
+          : { stock: currentStock + totalQty }
+      );
     }
   }
 

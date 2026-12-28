@@ -24,6 +24,7 @@ import {
   setActiveBrandId,
   setActiveBrandMeta,
   setActiveBranchId,
+  setBranchCatalog,
 } from '../lib/brandScope';
 import { invalidateProductsCache } from '../services/products';
 
@@ -162,6 +163,7 @@ export function BrandProvider({ children }: { children: React.ReactNode }) {
         let list = await listBranches(b.id);
         if (list.length === 0) list = [defaultBranch];
         setBranches(list);
+        setBranchCatalog(list);
 
         const stored = readStoredBranchId();
         const profileBranch = profile.branchId || null;
@@ -269,6 +271,7 @@ export function BrandProvider({ children }: { children: React.ReactNode }) {
       let list = await listBranches(b.id);
       if (list.length === 0) list = [defaultBranch];
       setBranches(list);
+      setBranchCatalog(list);
       const nextBranch = list.find((x) => x.isDefault)?.id || list[0]?.id || null;
       setActiveBranchIdState(nextBranch);
       setActiveBranchId(nextBranch);
@@ -306,6 +309,7 @@ export function BrandProvider({ children }: { children: React.ReactNode }) {
       if (branchId && !branches.some((b) => b.id === branchId)) return;
       setActiveBranchIdState(branchId);
       setActiveBranchId(branchId);
+      invalidateProductsCache();
     },
     [branches, isBrandAdmin]
   );

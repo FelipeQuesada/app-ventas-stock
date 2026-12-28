@@ -24,7 +24,7 @@ import { getSales } from '@/services/sales';
 import {
   getTodayCashTotal,
   getCajaByDate,
-  getCajaCambioFromPreviousDay,
+  getSuggestedOpeningCambio,
   saveCaja,
   persistCajaCambio,
   getOrCreateCajaCentral,
@@ -109,11 +109,16 @@ export default function CajaScreen() {
       const [sales, todayCaja, previousCambio] = await Promise.all([
         getSales(),
         getCajaByDate(today),
-        getCajaCambioFromPreviousDay(today),
+        getCajaByDate(today).then((existing) => getSuggestedOpeningCambio(today, existing)),
       ]);
 
       setCashSales(getTodayCashTotal(sales));
-      setCajaCambio((todayCaja?.cajaCambio ?? previousCambio).toString());
+      setCajaCambio(
+        (todayCaja?.entryType === 'cierre'
+          ? todayCaja.cajaCambio
+          : previousCambio
+        ).toString()
+      );
       setTotalGuardado(todayCaja?.totalGuardado ?? 0);
       setSinMovimiento(todayCaja?.sinMovimiento === true);
       if (todayCaja?.closedByName) setClosedByName(todayCaja.closedByName);

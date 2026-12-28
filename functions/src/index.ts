@@ -9,6 +9,7 @@ import { onRequest } from 'firebase-functions/v2/https';
 import { onDocumentCreated, onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { buildCajaCierreText, buildCajaRetiroText } from './cajaMessages';
+import { autoCloseMissingCajas } from './autoCloseCaja';
 import { buildSaleGroupTextFromDoc } from './saleGroupText';
 import { sendTelegramMessage } from './telegram';
 import {
@@ -681,6 +682,19 @@ export const remindMissingCajaCierreTelegram = onSchedule(
       return;
     }
     logger.info('Recordatorio de caja enviado', { dayId });
+  }
+);
+
+/** 23:59 Argentina — cierra la caja si nadie lo hizo, sumando el efectivo del día. */
+export const autoCloseCajaDaily = onSchedule(
+  {
+    schedule: '59 23 * * *',
+    timeZone: 'America/Argentina/Buenos_Aires',
+    region: 'southamerica-east1',
+    timeoutSeconds: 540,
+  },
+  async () => {
+    await autoCloseMissingCajas();
   }
 );
 

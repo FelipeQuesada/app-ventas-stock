@@ -4,10 +4,13 @@ import type { Product } from '@advance-coat/shared';
 import { formatCurrency, getStockLevel, getStockLabel } from '@advance-coat/shared';
 import { subscribeProducts, updateProductStock } from '../services/products';
 import { useAuth } from '../context/AuthContext';
+import { useBrand } from '../context/BrandContext';
 import { HScroll } from '../components/HScroll';
 
 export function StockPage() {
   const { user, profile } = useAuth();
+  const { activeBranchId, branches } = useBrand();
+  const viewingAll = !activeBranchId && branches.length > 1;
   const [products, setProducts] = useState<Product[]>([]);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
@@ -24,7 +27,7 @@ export function StockPage() {
       (err) => setError(err.message)
     );
     return unsub;
-  }, []);
+  }, [activeBranchId]);
 
   const categories = useMemo(
     () => [...new Set(products.map((product) => product.category).filter(Boolean))].sort(),
@@ -51,6 +54,10 @@ export function StockPage() {
   }, [filtered]);
 
   async function adjust(product: Product, delta: number) {
+    if (viewingAll) {
+      window.alert('Elegí una sucursal para modificar el stock.');
+      return;
+    }
     const next = Math.max(0, product.stock + delta);
     if (next === product.stock) return;
     setSavingId(product.id);

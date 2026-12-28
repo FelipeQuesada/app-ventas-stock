@@ -21,6 +21,7 @@ export interface UserProfile {
   name: string;
   role: UserRole;
   brandId?: string | null;
+  branchId?: string | null;
   photoUrl?: string;
   active?: boolean;
   pendingApproval?: boolean;
@@ -42,6 +43,7 @@ export interface Product {
   description: string;
   price: number;
   stock: number;
+  stockByBranch?: Record<string, number>;
   imageUrl: string;
   createdAt: Date;
   updatedAt: Date;
@@ -106,6 +108,7 @@ export interface Sale {
   createdBy: string;
   createdByName?: string;
   createdAt: Date;
+  branchId?: string;
 }
 
 export type StockLevel = 'high' | 'low' | 'empty';

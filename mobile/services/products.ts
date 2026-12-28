@@ -18,9 +18,16 @@ import {
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { db, storage } from '@/lib/firebase';
 import { Product } from '@/types';
+import { buildBranchStockWrite, resolveVisibleStock } from '@advance-coat/shared';
 import { logAudit } from '@/services/audit';
 import { listByBrand, withBrandFields } from '@/lib/brandQuery';
-import { requireBrandId } from '@/lib/brandScope';
+import {
+  getActiveBranchId,
+  getDefaultBranchId,
+  getKnownBranchIds,
+  getStockBranchId,
+  requireBrandId,
+} from '@/lib/brandScope';
 
 const COLLECTION = 'products';
 
@@ -35,7 +42,16 @@ function mapProduct(id: string, data: Record<string, unknown>): Product {
     category: data.category as string,
     description: (data.description as string) || '',
     price: data.price as number,
-    stock: data.stock as number,
+    stock: resolveVisibleStock(
+      data,
+      getActiveBranchId(),
+      getDefaultBranchId(),
+      getKnownBranchIds()
+    ),
+    stockByBranch:
+      data.stockByBranch && typeof data.stockByBranch === 'object'
+        ? (data.stockByBranch as Record<string, number>)
+        : undefined,
     imageUrl: (data.imageUrl as string) || '',
     createdAt: (data.createdAt as Timestamp)?.toDate?.() ?? new Date(),
     updatedAt: (data.updatedAt as Timestamp)?.toDate?.() ?? new Date(),
@@ -97,10 +113,16 @@ export async function createProduct(
   if (imageUri && imageUri.startsWith('file://')) {
     imageUrl = await uploadProductImage(imageUri);
   }
+  const branchId = getStockBranchId();
+  const { stockByBranch: _ignored, ...rest } = data;
+  const stockFields = branchId
+    ? buildBranchStockWrite({}, branchId, Number(data.stock) || 0, getDefaultBranchId())
+    : { stock: Number(data.stock) || 0 };
   const docRef = await addDoc(
     collection(db, COLLECTION),
     withBrandFields({
-      ...data,
+      ...rest,
+      ...stockFields,
       imageUrl,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -118,11 +140,28 @@ export async function updateProduct(
   if (imageUri && imageUri.startsWith('file://')) {
     imageUrl = await uploadProductImage(imageUri, id);
   }
-  await updateDoc(doc(db, COLLECTION, id), {
-    ...data,
+  const { stock, stockByBranch: _ignored, ...rest } = data;
+  const patch: Record<string, unknown> = {
+    ...rest,
     ...(imageUrl !== undefined ? { imageUrl } : {}),
     updatedAt: serverTimestamp(),
-  });
+  };
+  if (typeof stock === 'number') {
+    const snap = await getDoc(doc(db, COLLECTION, id));
+    const branchId = getStockBranchId();
+    Object.assign(
+      patch,
+      branchId
+        ? buildBranchStockWrite(
+            snap.exists() ? (snap.data() as Record<string, unknown>) : {},
+            branchId,
+            stock,
+            getDefaultBranchId()
+          )
+        : { stock }
+    );
+  }
+  await updateDoc(doc(db, COLLECTION, id), patch);
 }
 
 export async function updateProductStock(
@@ -130,8 +169,18 @@ export async function updateProductStock(
   stock: number,
   actor?: { userId: string; userName?: string; previousStock?: number; productName?: string }
 ) {
-  await updateDoc(doc(db, COLLECTION, id), {
-    stock,
+  const refDoc = doc(db, COLLECTION, id);
+  const snap = await getDoc(refDoc);
+  const branchId = getStockBranchId();
+  await updateDoc(refDoc, {
+    ...(branchId
+      ? buildBranchStockWrite(
+          snap.exists() ? (snap.data() as Record<string, unknown>) : {},
+          branchId,
+          stock,
+          getDefaultBranchId()
+        )
+      : { stock }),
     updatedAt: serverTimestamp(),
   });
 

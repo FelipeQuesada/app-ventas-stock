@@ -17,7 +17,14 @@ import { listByBrand, withBrandFields } from '@/lib/brandQuery';
 import { requireBrandId } from '@/lib/brandScope';
 import { CajaCentral, DailyCaja } from '@/types/caja';
 import { Sale } from '@/types';
-import { DEFAULT_BRAND_ID, getSaleCashAmount } from '@advance-coat/shared';
+import {
+  DEFAULT_BRAND_ID,
+  getSaleCashAmount,
+  carryCajaOpening,
+  reconcileOpeningChange,
+  isRealCajaCierre,
+  type CajaCarryDay,
+} from '@advance-coat/shared';
 import { calculateCajaGanancia, calculateCajaTotal, calculateCambioCierre } from '@/utils/caja';
 import { logAudit } from '@/services/audit';
 
@@ -98,7 +105,10 @@ function mapCaja(id: string, data: Record<string, unknown>): DailyCaja {
     ganancia: (data.ganancia as number) || 0,
     totalGuardado,
     guardo: data.guardo as number | undefined,
-    cambioCierre: (data.cambioCierre as number) || 0,
+    cambioCierre:
+      typeof data.cambioCierre === 'number'
+        ? data.cambioCierre
+        : ((data.cajaTotal as number) || 0) - totalGuardado,
     sinMovimiento: data.sinMovimiento === true,
     closedByName: (data.closedByName as string | undefined) || undefined,
     entryType,
@@ -232,11 +242,84 @@ export async function registerMissingCajaDay(input: {
   }
 }
 
-/** Cambio que quedó en el último cierre anterior, aunque no haya sido ayer. */
+function dayId(date: Date): string {
+  return format(date, 'yyyy-MM-dd');
+}
+
+function addCalendarDays(date: Date, days: number): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+}
+
+/** Cambio de apertura sumando el efectivo de los días sin cierre. */
 export async function getCajaCambioFromPreviousDay(date: Date): Promise<number> {
+  const chain = await buildCarryDaysBefore(date);
+  return carryCajaOpening(chain);
+}
+
+export async function getSuggestedOpeningCambio(
+  date: Date,
+  existing?: DailyCaja | null
+): Promise<number> {
+  const computed = await getCajaCambioFromPreviousDay(date);
   const previous = await getPreviousCaja(date);
-  if (!previous) return 0;
-  return getCambioRemanente(previous);
+  const stalePrevious = previous ? getCambioRemanente(previous) : 0;
+  return reconcileOpeningChange({
+    computed,
+    stalePrevious,
+    todayCajaCambio: existing && existing.entryType !== 'retiro' ? existing.cajaCambio : null,
+    todayIsCierre: existing ? isRealCajaCierre(existing) : false,
+  });
+}
+
+async function buildCarryDaysBefore(date: Date): Promise<CajaCarryDay[]> {
+  const end = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const lookbackStart = addCalendarDays(end, -60);
+  const docs = await listByBrand(COLLECTION, [
+    where('date', '>=', Timestamp.fromDate(lookbackStart)),
+    where('date', '<', Timestamp.fromDate(end)),
+    orderBy('date', 'desc'),
+  ]);
+
+  const byDay = new Map<string, DailyCaja>();
+  for (const d of docs) {
+    if (isCentralDocId(d.id)) continue;
+    const record = mapCaja(d.id, d.data());
+    if (record.entryType === 'retiro') continue;
+    if (record.date < lookbackStart || record.date >= end) continue;
+    const key = dayId(record.date);
+    if (!byDay.has(key)) byDay.set(key, record);
+  }
+
+  const { getSalesByDateRange } = await import('@/services/sales');
+  const yesterdayEnd = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 1, 23, 59, 59, 999);
+  const sales = await getSalesByDateRange(lookbackStart, yesterdayEnd);
+  const cashByDay = new Map<string, number>();
+  for (const sale of sales) {
+    const cash = getSaleCashAmount(sale);
+    if (cash <= 0) continue;
+    const key = dayId(sale.date);
+    cashByDay.set(key, (cashByDay.get(key) ?? 0) + cash);
+  }
+
+  const days: CajaCarryDay[] = [];
+  for (let cursor = new Date(lookbackStart); cursor < end; cursor = addCalendarDays(cursor, 1)) {
+    const key = dayId(cursor);
+    const record = byDay.get(key);
+    days.push({
+      dateId: key,
+      cashSales: cashByDay.get(key) ?? 0,
+      record: record
+        ? {
+            entryType: record.entryType,
+            cajaCambio: record.cajaCambio,
+            cajaTotal: record.cajaTotal,
+            totalGuardado: record.totalGuardado,
+            cambioCierre: record.cambioCierre,
+          }
+        : null,
+    });
+  }
+  return days;
 }
 
 export async function getPreviousCaja(date: Date): Promise<DailyCaja | null> {

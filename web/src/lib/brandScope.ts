@@ -13,6 +13,8 @@ let activeBrandId: string | null = null;
 let activeBrandMeta: ActiveBrandMeta | null = null;
 /** null = todas las sucursales (solo dueño/admin). */
 let activeBranchId: string | null = null;
+let defaultBranchId: string | null = null;
+let knownBranchIds: string[] = [];
 
 const BRANCH_SESSION_KEY = 'controlplus.activeBranchId';
 
@@ -21,6 +23,8 @@ export function setActiveBrandId(brandId: string | null) {
   if (!brandId) {
     activeBrandMeta = null;
     activeBranchId = null;
+    defaultBranchId = null;
+    knownBranchIds = [];
   } else if (activeBrandMeta && activeBrandMeta.id !== brandId) {
     activeBrandMeta = { id: brandId, name: activeBrandMeta.name };
   }
@@ -46,6 +50,24 @@ export function readStoredBranchId(): string | null {
 
 export function getActiveBranchId(): string | null {
   return activeBranchId;
+}
+
+export function setBranchCatalog(branches: { id: string; isDefault?: boolean }[]) {
+  knownBranchIds = branches.map((b) => b.id);
+  defaultBranchId = branches.find((b) => b.isDefault)?.id || branches[0]?.id || null;
+}
+
+export function getDefaultBranchId(): string | null {
+  return defaultBranchId;
+}
+
+export function getKnownBranchIds(): string[] {
+  return knownBranchIds;
+}
+
+/** Sucursal cuyo stock se mueve. Si la vista es "todas", usa la principal. */
+export function getStockBranchId(): string | null {
+  return activeBranchId || defaultBranchId;
 }
 
 export function requireBranchId(): string {
